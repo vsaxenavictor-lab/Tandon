@@ -1,0 +1,1441 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bahi — Money In, Money Out</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+
+  :root{
+    --ink:#16212B; --ink-soft:#4B5763; --paper:#F2EFE6; --panel:#FFFFFF;
+    --rule:#DAD3C1; --rule-strong:#BEB49B; --brass:#A5791E; --brass-deep:#8A6417;
+    --green:#2E6B4C; --green-bg:#E7F0EA; --red:#9E3B3B; --red-bg:#F5E9E7;
+    --amber:#93690F; --amber-bg:#F6ECD6;
+    --sidebar:#101B26; --sidebar-2:#16232F; --sidebar-text:#B9C4CC; --sidebar-text-dim:#748291;
+    --radius:3px; --serif:'Source Serif 4', Georgia, serif; --sans:'IBM Plex Sans', -apple-system, Segoe UI, sans-serif; --mono:'IBM Plex Mono', Consolas, monospace;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{ margin:0; font-family:var(--sans); color:var(--ink); background:var(--paper); -webkit-font-smoothing:antialiased; }
+  button{ font-family:var(--sans); }
+
+  /* ---------- Connect screen ---------- */
+  .connect-wrap{ min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; }
+  .connect-card{ background:var(--panel); border:1px solid var(--rule); border-top:3px solid var(--brass); border-radius:var(--radius); padding:30px 28px; width:420px; max-width:100%; }
+  .connect-card .mark{ font-family:var(--serif); font-size:28px; font-weight:700; }
+  .connect-card p{ color:var(--ink-soft); font-size:13.5px; }
+  #connect-status{ font-size:13px; margin-top:8px; min-height:18px; }
+  #connect-status.err{ color:var(--red); }
+  #connect-status.ok{ color:var(--green); }
+  details{ margin-top:16px; font-size:12.5px; color:var(--ink-soft); }
+  details ol{ padding-left:18px; }
+
+  /* ---------- App shell ---------- */
+  #app{ display:none; height:100vh; overflow:hidden; }
+  #sidebar{ width:210px; flex:0 0 210px; background:var(--sidebar); color:var(--sidebar-text); display:flex; flex-direction:column; }
+  #brand{ padding:20px 18px 14px; border-bottom:1px solid #223140; }
+  #brand .mark{ font-family:var(--serif); font-size:23px; font-weight:700; color:#F1E6C9; }
+  #brand .tag{ font-size:11px; color:var(--sidebar-text-dim); margin-top:2px; }
+  nav.sections{ padding:10px 0; flex:1; }
+  .nav-item{ display:flex; align-items:center; gap:9px; padding:11px 18px; font-size:14px; cursor:pointer; border-left:2px solid transparent; }
+  .nav-item .dot{ width:5px; height:5px; border-radius:50%; background:#3E4E5C; }
+  .nav-item:hover{ background:var(--sidebar-2); }
+  .nav-item.active{ background:var(--sidebar-2); border-left-color:var(--brass); color:#F3EEDD; }
+  .nav-item.active .dot{ background:var(--brass); }
+  .nav-badge{ margin-left:auto; background:var(--red); color:#fff; font-size:10.5px; padding:1px 6px; border-radius:8px; }
+
+  #main-wrap{ flex:1; display:flex; flex-direction:column; min-width:0; }
+  #topbar{ background:var(--panel); border-bottom:1px solid var(--rule); padding:13px 24px; display:flex; align-items:center; justify-content:space-between; }
+  #topbar .company{ font-family:var(--serif); font-size:17px; font-weight:600; }
+  #topbar .meta{ font-size:11.5px; color:var(--ink-soft); }
+  #main{ flex:1; overflow-y:auto; padding:24px 26px 90px; }
+  #bottom-nav{ display:none; }
+
+  h1.page-title{ font-family:var(--serif); font-size:22px; font-weight:600; margin:0 0 4px; }
+  .page-sub{ color:var(--ink-soft); font-size:13px; margin:0 0 18px; }
+  .back-link{ font-size:13px; color:var(--ink-soft); cursor:pointer; margin-bottom:10px; display:inline-block; }
+  .back-link:hover{ color:var(--ink); }
+  .rule{ height:1px; background:var(--rule); border:0; margin:14px 0; }
+
+  .panel{ background:var(--panel); border:1px solid var(--rule); border-radius:var(--radius); padding:18px 20px; margin-bottom:18px; }
+  .panel-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; flex-wrap:wrap; gap:8px; }
+  .panel-head h2{ font-family:var(--serif); font-size:15.5px; font-weight:600; margin:0; }
+
+  /* Home CTAs */
+  .cta-row{ display:grid; grid-template-columns:1fr 1fr; gap:14px; margin-bottom:20px; }
+  .cta{ border-radius:var(--radius); padding:26px 18px; text-align:center; cursor:pointer; color:#fff; border:none; }
+  .cta .big-icon{ font-size:34px; display:block; margin-bottom:6px; }
+  .cta .cta-label{ font-size:17px; font-weight:600; font-family:var(--serif); }
+  .cta.in{ background:linear-gradient(160deg,#2E6B4C,#1F4E38); }
+  .cta.out{ background:linear-gradient(160deg,#9E3B3B,#7A2C2C); }
+  .cta:hover{ filter:brightness(1.06); }
+
+  .kpi-row{ display:grid; grid-template-columns:repeat(auto-fit,minmax(160px,1fr)); gap:12px; margin-bottom:18px; }
+  .kpi{ border:1px solid var(--rule); border-top:2px solid var(--brass); background:var(--panel); padding:12px 14px; border-radius:var(--radius); }
+  .kpi .label{ font-size:11px; color:var(--ink-soft); }
+  .kpi .value{ font-family:var(--mono); font-size:19px; font-weight:600; margin-top:5px; }
+  .kpi.warn{ border-top-color:var(--red); } .kpi.good{ border-top-color:var(--green); }
+
+  .btn{ display:inline-flex; align-items:center; gap:6px; border:1px solid var(--ink); background:var(--ink); color:#fff; padding:9px 16px; font-size:13.5px; border-radius:var(--radius); cursor:pointer; font-weight:500; }
+  .btn:hover{ background:#22323F; }
+  .btn.secondary{ background:transparent; color:var(--ink); border-color:var(--rule-strong); }
+  .btn.secondary:hover{ background:#EFEBDD; }
+  .btn.brass{ background:var(--brass); border-color:var(--brass); } .btn.brass:hover{ background:var(--brass-deep); }
+  .btn.danger{ background:transparent; color:var(--red); border-color:var(--red); } .btn.danger:hover{ background:var(--red-bg); }
+  .btn.small{ padding:5px 10px; font-size:12px; }
+  .btn.full{ width:100%; justify-content:center; }
+  .btn[disabled]{ opacity:.45; cursor:not-allowed; }
+  .icon-btn{ background:transparent; border:1px solid var(--rule-strong); border-radius:var(--radius); padding:4px 9px; cursor:pointer; font-size:12px; color:var(--ink-soft); }
+  .icon-btn:hover{ background:#EFEBDD; color:var(--ink); }
+
+  .field{ margin-bottom:13px; } .field label{ display:block; font-size:12.3px; color:var(--ink-soft); margin-bottom:4px; }
+  .field input[type=text],.field input[type=number],.field input[type=date],.field select,.field textarea{
+    width:100%; padding:9px 10px; font-size:14px; border:1px solid var(--rule-strong); border-radius:var(--radius); background:#fff; color:var(--ink); font-family:var(--sans);
+  }
+  .field input:focus,.field select:focus,.field textarea:focus{ outline:2px solid #C8B67A; border-color:var(--brass); }
+  .field textarea{ min-height:56px; resize:vertical; }
+  .field.checkbox{ display:flex; align-items:center; gap:8px; }
+  .field.checkbox input{ width:auto; }
+  .field.big-amount input{ font-family:var(--mono); font-size:28px; font-weight:600; padding:14px 12px; text-align:right; }
+  .grid-2{ display:grid; grid-template-columns:1fr 1fr; gap:0 14px; }
+  .grid-3{ display:grid; grid-template-columns:1fr 1fr 1fr; gap:0 14px; }
+
+  .category-grid{ display:grid; grid-template-columns:repeat(auto-fill,minmax(110px,1fr)); gap:8px; margin-bottom:6px; }
+  .cat-btn{ border:1.5px solid var(--rule-strong); background:#fff; border-radius:var(--radius); padding:12px 6px; text-align:center; cursor:pointer; font-size:12px; line-height:1.4; }
+  .cat-btn .ci{ font-size:20px; display:block; }
+  .cat-btn.selected{ border-color:var(--brass); background:#FBF3E0; font-weight:600; }
+  .cat-btn.more{ color:var(--ink-soft); }
+
+  .more-toggle{ font-size:13px; color:var(--brass-deep); cursor:pointer; margin:6px 0 14px; display:inline-block; font-weight:500; }
+  .more-detail{ display:none; border-top:1px dashed var(--rule); padding-top:14px; margin-top:4px; }
+  .more-detail.open{ display:block; }
+
+  .table-wrap{ overflow-x:auto; }
+  table.data{ width:100%; border-collapse:collapse; font-size:13px; }
+  table.data th{ text-align:left; font-weight:600; font-size:11.3px; color:var(--ink-soft); border-bottom:1px solid var(--ink); padding:7px 9px; white-space:nowrap; }
+  table.data td{ padding:7px 9px; border-bottom:1px solid var(--rule); }
+  table.data tbody tr:hover{ background:#FAF8F2; }
+  table.data td.num, table.data th.num{ text-align:right; font-family:var(--mono); }
+  table.data tfoot td{ border-top:2px solid var(--ink); border-bottom:none; font-weight:600; }
+  .cr{ color:var(--green); } .dr{ color:var(--ink); }
+  .empty-state{ padding:26px 10px; text-align:center; color:var(--ink-soft); font-size:13.5px; }
+
+  .badge{ display:inline-block; padding:2px 8px; border-radius:10px; font-size:10.8px; font-weight:600; }
+  .badge.green{ background:var(--green-bg); color:var(--green); }
+  .badge.red{ background:var(--red-bg); color:var(--red); }
+  .badge.amber{ background:var(--amber-bg); color:var(--amber); }
+  .badge.neutral{ background:#EFEBDD; color:var(--ink-soft); }
+
+  .txn-row{ display:flex; align-items:center; gap:10px; padding:10px 0; border-bottom:1px solid var(--rule); cursor:pointer; }
+  .txn-row:hover{ background:#FAF8F2; }
+  .txn-icon{ width:34px; height:34px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:16px; flex:0 0 auto; }
+  .txn-icon.in{ background:var(--green-bg); } .txn-icon.out{ background:var(--red-bg); }
+  .txn-main{ flex:1; min-width:0; } .txn-title{ font-size:13.5px; font-weight:500; } .txn-sub{ font-size:11.5px; color:var(--ink-soft); }
+  .txn-amt{ font-family:var(--mono); font-size:14.5px; font-weight:600; white-space:nowrap; }
+  .txn-amt.in{ color:var(--green); } .txn-amt.out{ color:var(--red); }
+
+  .report-menu{ display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:10px; }
+  .report-card{ border:1px solid var(--rule); border-radius:var(--radius); padding:16px; background:var(--panel); cursor:pointer; }
+  .report-card:hover{ border-color:var(--brass); }
+  .report-card .rt{ font-weight:600; font-size:13.5px; } .report-card .rd{ font-size:11.5px; color:var(--ink-soft); margin-top:3px; }
+
+  .toolbar{ display:flex; gap:10px; align-items:flex-end; margin-bottom:14px; flex-wrap:wrap; }
+  .toolbar .field{ margin-bottom:0; min-width:140px; }
+
+  .picker-search input{ width:100%; padding:9px 10px; border:1px solid var(--rule-strong); border-radius:var(--radius); font-size:14px; margin-bottom:10px; }
+  .picker-group-title{ font-size:11px; color:var(--ink-soft); margin:12px 0 4px; text-transform:none; }
+  .picker-item{ padding:9px 10px; border-radius:var(--radius); cursor:pointer; font-size:13.8px; }
+  .picker-item:hover{ background:#F2EFE6; }
+  .picker-list{ max-height:340px; overflow-y:auto; }
+
+  #modal-overlay{ position:fixed; inset:0; background:rgba(16,22,28,.5); display:none; align-items:center; justify-content:center; z-index:100; padding:16px; }
+  #modal-overlay.show{ display:flex; }
+  #modal{ background:#fff; width:520px; max-width:100%; max-height:88vh; overflow-y:auto; border-radius:var(--radius); padding:20px 22px; box-shadow:0 12px 40px rgba(0,0,0,.25); }
+  #modal h3{ font-family:var(--serif); font-size:17px; margin:0 0 14px; }
+  #modal .modal-actions{ display:flex; justify-content:flex-end; gap:10px; margin-top:14px; }
+  .alert-item{ border-left:3px solid var(--amber); background:var(--amber-bg); padding:10px 12px; border-radius:2px; margin-bottom:10px; font-size:13px; }
+  .alert-item.high{ border-left-color:var(--red); background:var(--red-bg); }
+  .alert-item.medium{ border-left-color:var(--amber); background:var(--amber-bg); }
+  .alert-item.low{ border-left-color:var(--rule-strong); background:#F5F3EC; }
+
+  .ledger-chip{ width:100%; text-align:left; padding:8px 10px; border:1px solid var(--rule-strong); border-radius:var(--radius); background:#fff; cursor:pointer; font-size:13.5px; }
+  .ledger-chip.empty{ color:var(--ink-soft); }
+  table.journal-table input[type=number]{ width:100%; padding:7px 8px; border:1px solid var(--rule-strong); border-radius:var(--radius); font-family:var(--mono); text-align:right; font-size:13.5px; }
+  .balance-indicator{ font-size:13px; font-weight:600; }
+  .balance-indicator.ok{ color:var(--green); } .balance-indicator.bad{ color:var(--red); }
+  .journal-link{ font-size:13px; color:var(--ink-soft); cursor:pointer; text-decoration:underline; text-underline-offset:2px; }
+  .journal-link:hover{ color:var(--ink); }
+  .txn-icon.journal{ background:var(--amber-bg); } .txn-amt.journal{ color:var(--amber); }
+  .mono{ font-family:var(--mono); }
+
+  #toast{ position:fixed; bottom:80px; right:20px; background:var(--ink); color:#fff; padding:12px 18px; border-radius:var(--radius); font-size:13.5px; z-index:200; display:none; box-shadow:0 8px 24px rgba(0,0,0,.3); border-left:3px solid var(--brass); max-width:320px; }
+  #toast.error{ border-left-color:var(--red); } #toast.show{ display:block; }
+  #loading-veil{ position:fixed; inset:0; background:rgba(242,239,230,.55); z-index:300; display:none; align-items:center; justify-content:center; font-family:var(--serif); font-size:14px; color:var(--ink-soft); }
+  #loading-veil.show{ display:flex; }
+
+  @media (max-width: 860px){
+    #sidebar{ display:none; }
+    #main{ padding:16px 14px 90px; }
+    #bottom-nav{ display:flex; position:fixed; bottom:0; left:0; right:0; background:var(--sidebar); z-index:50; }
+    #bottom-nav .bn-item{ flex:1; text-align:center; padding:9px 4px; color:var(--sidebar-text); font-size:10.5px; cursor:pointer; }
+    #bottom-nav .bn-item .bi{ font-size:18px; display:block; }
+    #bottom-nav .bn-item.active{ color:#F3EEDD; }
+    .grid-2,.grid-3{ grid-template-columns:1fr; }
+    .cta-row{ grid-template-columns:1fr; }
+  }
+</style>
+</head>
+<body>
+
+  <div id="connect-screen" class="connect-wrap">
+    <div class="connect-card">
+      <div class="mark">Bahi</div>
+      <p>Connect this app to your Google Sheet to get started.</p>
+      <div class="field"><label>Web App URL</label><input id="c-url" type="text" placeholder="https://script.google.com/macros/s/…/exec"></div>
+      <div class="field"><label>Secret key</label><input id="c-token" type="text" placeholder="Paste the key from setupApiSecret()"></div>
+      <button class="btn brass full" onclick="testConnection()">Connect</button>
+      <div id="connect-status"></div>
+      <details>
+        <summary>First time here? Setup steps</summary>
+        <ol>
+          <li>Open your Google Sheet → Extensions → Apps Script.</li>
+          <li>Paste in the Code.gs file provided with this app.</li>
+          <li>Deploy → New deployment → Web app. Execute as "Me", access "Anyone".</li>
+          <li>Copy the web app URL into the box above.</li>
+          <li>In the Apps Script editor, run the function <code>setupApiSecret</code> once (Run menu). View → Logs to see the key it prints, and paste it above.</li>
+        </ol>
+      </details>
+    </div>
+  </div>
+
+  <div id="app">
+    <aside id="sidebar">
+      <div id="brand"><div class="mark">Bahi</div><div class="tag">Money In, Money Out</div></div>
+      <nav class="sections" id="nav-root"></nav>
+    </aside>
+    <div id="main-wrap">
+      <header id="topbar">
+        <div><div class="company" id="topbar-company">—</div><div class="meta" id="topbar-meta">—</div></div>
+        <div class="meta" id="topbar-date"></div>
+      </header>
+      <main id="main"></main>
+    </div>
+  </div>
+  <div id="bottom-nav"></div>
+
+  <div id="modal-overlay"><div id="modal"></div></div>
+  <div id="toast"></div>
+  <div id="loading-veil">Working…</div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+  <script>
+/* ============================================================
+   STATE
+   ============================================================ */
+let WEBAPP_URL = localStorage.getItem('BAHI_URL') || '';
+let API_TOKEN = localStorage.getItem('BAHI_TOKEN') || '';
+let APP = { settings:{}, groups:[], ledgers:[], units:[], godowns:[], stockGroups:[], stockItems:[],
+  tdsSections:[], tcsSections:[], gstRates:[], quickCategories:{in:[],out:[]}, partyNames:[] };
+let CURRENT_ACTION = 'home';
+let _rows = [];
+let formState = null;
+let journalState = null;
+
+/* ============================================================
+   API LAYER
+   ============================================================ */
+function rawApiCall(url, token, fn, args){
+  return fetch(url, { method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, body: JSON.stringify({ fn:fn, args:args||[], token:token }) })
+    .then(function(r){ return r.json(); });
+}
+async function apiCall(fn, args){
+  showLoading(true);
+  let res;
+  try{ res = await rawApiCall(WEBAPP_URL, API_TOKEN, fn, args||[]); }
+  catch(networkErr){ showLoading(false); toast('Network error — check your internet connection and the Web App URL in Settings.', true); throw networkErr; }
+  showLoading(false);
+  if(!res.ok){ toast(res.error || 'Something went wrong.', true); throw new Error(res.error || 'API error'); }
+  return res.data;
+}
+
+/* ============================================================
+   CONNECT SCREEN
+   ============================================================ */
+function setConnectStatus(msg, isErr){ const el=document.getElementById('connect-status'); el.textContent=msg; el.className = isErr?'err':'ok'; }
+async function testConnection(){
+  const url = document.getElementById('c-url').value.trim();
+  const token = document.getElementById('c-token').value.trim();
+  if(!url || !token){ setConnectStatus('Please enter both the URL and the key.', true); return; }
+  setConnectStatus('Connecting…', false);
+  try{
+    const res = await rawApiCall(url, token, 'getBootstrapData', []);
+    if(res.ok){
+      localStorage.setItem('BAHI_URL', url); localStorage.setItem('BAHI_TOKEN', token);
+      WEBAPP_URL = url; API_TOKEN = token; APP = res.data;
+      setConnectStatus('Connected!', false);
+      startApp();
+    } else { setConnectStatus(res.error || 'Could not connect. Check the URL and key.', true); }
+  }catch(e){ setConnectStatus('Network error — check the URL and your internet connection.', true); }
+}
+function showConnectScreen(){
+  document.getElementById('connect-screen').style.display = 'flex';
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('bottom-nav').style.display = 'none';
+}
+function startApp(){
+  document.getElementById('connect-screen').style.display = 'none';
+  document.getElementById('app').style.display = 'flex';
+  document.getElementById('bottom-nav').style.display = '';
+  refreshTopbar(); buildNav(); buildBottomNav(); navigate('home');
+}
+function disconnectApp(){
+  if(!confirm('Disconnect from this Google Sheet? You can reconnect anytime with the URL and key.')) return;
+  localStorage.removeItem('BAHI_URL'); localStorage.removeItem('BAHI_TOKEN'); WEBAPP_URL=''; API_TOKEN='';
+  showConnectScreen();
+}
+window.addEventListener('DOMContentLoaded', function(){
+  if(WEBAPP_URL && API_TOKEN){
+    apiCall('getBootstrapData').then(function(data){ APP=data; startApp(); }).catch(function(){ showConnectScreen(); });
+  } else { showConnectScreen(); }
+});
+
+/* ============================================================
+   UTILITIES
+   ============================================================ */
+function showLoading(v){ document.getElementById('loading-veil').classList.toggle('show', !!v); }
+function toast(msg, isError){
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = isError ? 'error show' : 'show';
+  clearTimeout(t._timer); t._timer = setTimeout(function(){ t.classList.remove('show'); }, 3600);
+}
+function escHtml(s){ if(s===undefined||s===null) return ''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escAttr(s){ return escHtml(s).replace(/"/g,'&quot;'); }
+function jsStr(s){ return "'" + String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'") + "'"; }
+function todayStr(){ return new Date().toISOString().substring(0,10); }
+function monthStartStr(){ return todayStr().substring(0,8)+'01'; }
+function fyStartStr(){ const d=new Date(); const y = d.getMonth()>=3 ? d.getFullYear() : d.getFullYear()-1; return y+'-04-01'; }
+function round2(n){ return Math.round((Number(n)+Number.EPSILON)*100)/100; }
+function fmt2(n){ n=Number(n)||0; return n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function fmtQty(n){ n=Number(n)||0; return n.toLocaleString('en-IN',{maximumFractionDigits:3}); }
+function amtCell(n, cls){ n=Number(n)||0; if(!n) return '<td class="num"></td>'; return '<td class="num '+(cls||'')+'">'+fmt2(Math.abs(n))+'</td>'; }
+function numToWords(amount){
+  amount = Math.round(Number(amount)||0);
+  if(amount===0) return 'Zero';
+  const a=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'];
+  const b=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+  function two(n){ if(n<20) return a[n]; return b[Math.floor(n/10)]+(n%10?' '+a[n%10]:''); }
+  function three(n){ if(n<100) return two(n); return a[Math.floor(n/100)]+' Hundred'+(n%100?' '+two(n%100):''); }
+  let n=amount, str='';
+  const crore=Math.floor(n/10000000); n%=10000000;
+  const lakh=Math.floor(n/100000); n%=100000;
+  const thousand=Math.floor(n/1000); n%=1000;
+  const hundred=n;
+  if(crore) str += three(crore)+' Crore ';
+  if(lakh) str += three(lakh)+' Lakh ';
+  if(thousand) str += three(thousand)+' Thousand ';
+  if(hundred) str += three(hundred);
+  return str.trim();
+}
+function showModal(title, bodyHtml, onSave, opts){
+  opts = opts || {};
+  document.getElementById('modal').innerHTML =
+    '<h3>'+escHtml(title)+'</h3>' + bodyHtml +
+    '<div class="modal-actions">' +
+      '<button class="btn secondary" onclick="closeModal()">'+(onSave?'Cancel':'Close')+'</button>' +
+      (onSave ? '<button class="btn brass" id="modal-save-btn">'+(opts.saveLabel||'Save')+'</button>' : '') +
+    '</div>';
+  if(onSave){ document.getElementById('modal-save-btn').onclick = function(){ Promise.resolve(onSave()).catch(function(e){ console.error(e); }); }; }
+  document.getElementById('modal-overlay').classList.add('show');
+}
+function closeModal(){ document.getElementById('modal-overlay').classList.remove('show'); }
+function refreshTopbar(){
+  document.getElementById('topbar-company').textContent = APP.settings.CompanyName || 'My Company';
+  const bits = [];
+  if(APP.settings.GSTIN) bits.push('GSTIN '+APP.settings.GSTIN);
+  if(APP.settings.State) bits.push(APP.settings.State);
+  document.getElementById('topbar-meta').textContent = bits.join(' · ');
+  document.getElementById('topbar-date').textContent = new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+}
+
+/* ============================================================
+   NAVIGATION
+   ============================================================ */
+const NAV = [
+  {key:'home', label:'Home', icon:'🏠'},
+  {key:'reports', label:'Reports', icon:'📊'},
+  {key:'compliance', label:'Compliance', icon:'⚠️'},
+  {key:'settings', label:'Settings', icon:'⚙️'}
+];
+function buildNav(){
+  document.getElementById('nav-root').innerHTML = NAV.map(function(n){
+    return '<div class="nav-item" data-key="'+n.key+'" onclick="navigate(\''+n.key+'\')"><span class="dot"></span><span>'+n.label+'</span>'+
+      (n.key==='compliance' ? '<span class="nav-badge" id="nav-compliance-badge" style="display:none;"></span>' : '')+'</div>';
+  }).join('');
+}
+function buildBottomNav(){
+  document.getElementById('bottom-nav').innerHTML = NAV.map(function(n){
+    return '<div class="bn-item" data-key="'+n.key+'" onclick="navigate(\''+n.key+'\')"><span class="bi">'+n.icon+'</span>'+n.label+'</div>';
+  }).join('');
+}
+function setActiveNav(key){
+  CURRENT_ACTION = key;
+  document.querySelectorAll('#nav-root .nav-item, #bottom-nav .bn-item').forEach(function(el){ el.classList.toggle('active', el.getAttribute('data-key')===key); });
+}
+function navigate(action){
+  let navKey = action;
+  if(action.indexOf('report:')===0) navKey='reports';
+  else if(action.indexOf('settings:')===0) navKey='settings';
+  else if(action==='moneyIn'||action==='moneyOut'||action==='journal') navKey='home';
+  setActiveNav(navKey);
+  closeModal();
+  const main = document.getElementById('main');
+  main.innerHTML = '<div class="empty-state">Loading…</div>';
+  try{
+    if(action==='home') return renderHome();
+    if(action==='reports') return renderReportsMenu();
+    if(action==='compliance') return renderCompliance();
+    if(action==='settings') return renderSettingsMenu();
+    if(action==='moneyIn') return renderQuickForm('Receipt');
+    if(action==='moneyOut') return renderQuickForm('Payment');
+    if(action==='journal') return renderJournalForm();
+    if(action.indexOf('report:')===0) return renderReport(action.substring(7));
+    if(action.indexOf('settings:')===0) return renderSettingsSection(action.substring(9));
+    main.innerHTML = '<div class="empty-state">Not found.</div>';
+  }catch(e){ console.error(e); toast('Something went wrong opening this page.', true); }
+}
+function backToReports(){ navigate('reports'); }
+function backToSettings(){ navigate('settings'); }
+function updateComplianceBadge(count){
+  const b = document.getElementById('nav-compliance-badge');
+  if(b){ b.style.display = count>0 ? 'inline-block' : 'none'; b.textContent = count; }
+}
+
+/* ============================================================
+   HOME
+   ============================================================ */
+async function renderHome(){
+  const main = document.getElementById('main');
+  const d = await apiCall('getDashboardData');
+  updateComplianceBadge(d.openComplianceAlerts);
+  _rows = d.recent;
+  main.innerHTML =
+    '<h1 class="page-title">Hello 👋</h1><p class="page-sub">'+escHtml(APP.settings.CompanyName||'')+' — '+new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})+'</p>' +
+    '<div class="cta-row">' +
+      '<button type="button" class="cta in" onclick="navigate(\'moneyIn\')"><span class="big-icon">💰</span><span class="cta-label">Money In</span></button>' +
+      '<button type="button" class="cta out" onclick="navigate(\'moneyOut\')"><span class="big-icon">💸</span><span class="cta-label">Money Out</span></button>' +
+    '</div>' +
+    '<div style="text-align:center;margin:-8px 0 18px;"><span class="journal-link" onclick="navigate(\'journal\')">⚖️ Something else — record a journal entry</span></div>' +
+    (d.openComplianceAlerts>0 ? '<div class="alert-item high" style="cursor:pointer;" onclick="navigate(\'compliance\')">⚠ '+d.openComplianceAlerts+' compliance reminder'+(d.openComplianceAlerts>1?'s':'')+' need your attention — tap to view.</div>' : '') +
+    '<div class="kpi-row">' +
+      '<div class="kpi good"><div class="label">Cash balance</div><div class="value">₹'+fmt2(d.cashBalance)+'</div></div>' +
+      '<div class="kpi good"><div class="label">Bank balance</div><div class="value">₹'+fmt2(d.bankBalance)+'</div></div>' +
+      '<div class="kpi"><div class="label">In this month</div><div class="value">₹'+fmt2(d.inThisMonth)+'</div></div>' +
+      '<div class="kpi warn"><div class="label">Out this month</div><div class="value">₹'+fmt2(d.outThisMonth)+'</div></div>' +
+      '<div class="kpi '+(d.netThisMonth>=0?'good':'warn')+'"><div class="label">Net this month</div><div class="value">₹'+fmt2(d.netThisMonth)+'</div></div>' +
+      '<div class="kpi warn"><div class="label">Est. GST payable</div><div class="value">₹'+fmt2(d.gstPayable)+'</div></div>' +
+    '</div>' +
+    '<div class="panel"><div class="panel-head"><h2>In vs out — last 6 months</h2></div><canvas id="trend-chart" height="90"></canvas></div>' +
+    '<div class="panel"><div class="panel-head"><h2>Recent activity</h2><button class="btn secondary small" onclick="navigate(\'reports\')">See all</button></div>' +
+    '<div id="recent-list">'+renderTxnList(_rows)+'</div></div>';
+
+  const ctx = document.getElementById('trend-chart').getContext('2d');
+  if(window._dashChart) window._dashChart.destroy();
+  window._dashChart = new Chart(ctx, {
+    type:'bar',
+    data:{ labels: d.trend.map(function(t){return t.month;}), datasets:[
+      {label:'In', data:d.trend.map(function(t){return t.in;}), backgroundColor:'#2E6B4C'},
+      {label:'Out', data:d.trend.map(function(t){return t.out;}), backgroundColor:'#9E3B3B'}
+    ]},
+    options:{ plugins:{legend:{position:'bottom'}}, scales:{ y:{ ticks:{ callback:function(v){ return '₹'+v; } } } } }
+  });
+}
+function txnKindInfo(kind){
+  if(kind==='Receipt') return {cls:'in', icon:'💰', sign:'+'};
+  if(kind==='Payment') return {cls:'out', icon:'💸', sign:'-'};
+  return {cls:'journal', icon:'⚖️', sign:''};
+}
+function renderTxnList(rows){
+  if(!rows.length) return '<div class="empty-state">No transactions yet. Tap Money In or Money Out to add your first one.</div>';
+  return rows.map(function(r, idx){
+    const k = txnKindInfo(r.Kind);
+    return '<div class="txn-row" onclick="viewVoucherByIndex('+idx+')">' +
+      '<div class="txn-icon '+k.cls+'">'+k.icon+'</div>' +
+      '<div class="txn-main"><div class="txn-title">'+escHtml(r.Category)+(r.Party?' — '+escHtml(r.Party):'')+'</div>' +
+      '<div class="txn-sub">'+r.Date+(r.PaymentLedger?' · '+escHtml(r.PaymentLedger):'')+'</div></div>' +
+      '<div class="txn-amt '+k.cls+'">'+k.sign+'₹'+fmt2(r.TotalAmount)+'</div>' +
+    '</div>';
+  }).join('');
+}
+async function viewVoucherByIndex(idx){
+  const r = _rows[idx];
+  const v = await apiCall('getVoucher', [r.ID]);
+  if(!v){ toast('Not found.', true); return; }
+  window._modalVoucher = v;
+  let html;
+  if(v.Kind === 'Journal'){
+    html = '<div style="font-size:14px;line-height:1.75;">' +
+      '<div><strong>Journal entry</strong> · '+escHtml(v.Number)+'</div>' +
+      '<div>Date: '+v.Date+'</div>' +
+      '<table class="data" style="margin-top:8px;"><thead><tr><th>Ledger</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>' +
+      (v.ledgerEntries||[]).map(function(e){ return '<tr><td>'+escHtml(e.LedgerName)+'</td>'+amtCell(e.Debit)+amtCell(e.Credit)+'</tr>'; }).join('') +
+      '</tbody></table>' +
+      (v.Narration ? '<div style="margin-top:8px;">Note: '+escHtml(v.Narration)+'</div>' : '') +
+      '<div style="margin-top:8px;font-size:22px;font-weight:600;font-family:var(--mono);">Total: ₹'+fmt2(v.TotalAmount)+'</div>' +
+    '</div>';
+  } else {
+    const isIn = v.Kind==='Receipt';
+    html = '<div style="font-size:14px;line-height:1.75;">' +
+      '<div><strong>'+(isIn?'Money In':'Money Out')+'</strong> · '+escHtml(v.Number)+'</div>' +
+      '<div>Date: '+v.Date+'</div><div>Category: '+escHtml(v.Category)+'</div>' +
+      (v.Party?'<div>Who: '+escHtml(v.Party)+'</div>':'') +
+      '<div>Via: '+escHtml(v.PaymentLedger)+'</div>' +
+      ((Number(v.CGST)||Number(v.SGST)||Number(v.IGST)) ? '<div>GST: ₹'+fmt2(Number(v.CGST)+Number(v.SGST)+Number(v.IGST))+' (on ₹'+fmt2(v.Assessable)+')</div>' : '') +
+      (Number(v.TDSAmount) ? '<div>TDS deducted: ₹'+fmt2(v.TDSAmount)+' ('+escHtml(v.TDSSection)+')</div>' : '') +
+      (Number(v.TCSAmount) ? '<div>TCS collected: ₹'+fmt2(v.TCSAmount)+' ('+escHtml(v.TCSSection)+')</div>' : '') +
+      (v.Narration ? '<div>Note: '+escHtml(v.Narration)+'</div>' : '') +
+      '<div style="margin-top:8px;font-size:22px;font-weight:600;font-family:var(--mono);">Total: ₹'+fmt2(v.TotalAmount)+'</div>' +
+    '</div>';
+  }
+  document.getElementById('modal').innerHTML = '<h3>Transaction detail</h3>'+html+
+    '<div class="modal-actions">' +
+    '<button class="btn danger" onclick="deleteVoucherFromModal()">Delete</button>' +
+    (v.Kind !== 'Journal' ? '<button class="btn secondary" onclick="printVoucherSlip(window._modalVoucher)">Print</button>' : '') +
+    '<button class="btn brass" onclick="editVoucherFromModal()">Edit</button>' +
+    '</div>';
+  document.getElementById('modal-overlay').classList.add('show');
+}
+async function deleteVoucherFromModal(){
+  const v = window._modalVoucher;
+  if(!v || !confirm('Delete this transaction? This cannot be undone.')) return;
+  await apiCall('deleteVoucher', [v.ID]);
+  closeModal(); toast('Deleted.');
+  navigate(CURRENT_ACTION==='reports' ? 'reports' : 'home');
+}
+async function editVoucherFromModal(){
+  const v = window._modalVoucher;
+  closeModal();
+  setActiveNav('home');
+  if(v.Kind === 'Journal'){ renderJournalForm(v); } else { renderQuickForm(v.Kind, v); }
+}
+function printVoucherSlip(v){
+  const s = APP.settings;
+  const isIn = v.Kind==='Receipt';
+  const win = window.open('', '_blank');
+  win.document.write('<html><head><title>'+escHtml(v.Number)+'</title><meta charset="utf-8"><style>' +
+    'body{font-family:Georgia,serif;color:#16212B;padding:30px;max-width:480px;margin:auto;}' +
+    'h1{font-size:18px;margin:0 0 2px;} .muted{color:#555;font-size:12px;}' +
+    'table{width:100%;border-collapse:collapse;margin-top:16px;} td{padding:5px 0;font-size:13.5px;border-bottom:1px solid #ddd;}' +
+    '.grand{font-size:20px;font-weight:bold;border-top:2px solid #16212B;padding-top:10px;margin-top:10px;}' +
+    '</style></head><body>' +
+    '<h1>'+escHtml(s.CompanyName||'')+'</h1><div class="muted">'+escHtml(s.Address||'')+'</div>' +
+    '<div class="muted">GSTIN: '+escHtml(s.GSTIN||'—')+'</div>' +
+    '<table>' +
+    '<tr><td>'+(isIn?'Receipt':'Payment')+' No.</td><td style="text-align:right;">'+escHtml(v.Number)+'</td></tr>' +
+    '<tr><td>Date</td><td style="text-align:right;">'+escHtml((v.Date+'').substring(0,10))+'</td></tr>' +
+    '<tr><td>'+(isIn?'Received from':'Paid to')+'</td><td style="text-align:right;">'+escHtml(v.Party||'—')+'</td></tr>' +
+    '<tr><td>For</td><td style="text-align:right;">'+escHtml(v.Category)+'</td></tr>' +
+    '<tr><td>Via</td><td style="text-align:right;">'+escHtml(v.PaymentLedger)+'</td></tr>' +
+    ((Number(v.CGST)||Number(v.SGST)||Number(v.IGST)) ? '<tr><td>GST</td><td style="text-align:right;">₹'+fmt2(Number(v.CGST)+Number(v.SGST)+Number(v.IGST))+'</td></tr>' : '') +
+    '</table><div class="grand">Total: ₹'+fmt2(v.TotalAmount)+'</div>' +
+    '<div class="muted" style="margin-top:6px;">Rupees '+numToWords(v.TotalAmount)+' only</div>' +
+    (v.Narration ? '<div class="muted" style="margin-top:10px;">Note: '+escHtml(v.Narration)+'</div>' : '') +
+    '</body></html>');
+  win.document.close();
+  setTimeout(function(){ win.print(); }, 300);
+}
+
+/* ============================================================
+   MONEY IN / MONEY OUT FORM
+   ============================================================ */
+function defaultPaymentLedger(){
+  const cashLedger = APP.ledgers.filter(function(l){ return l.Group==='Cash-in-Hand'; })[0];
+  return cashLedger ? cashLedger.Name : '';
+}
+function buildFormState(kind, v){
+  if(!v){
+    return { id:null, number:null, kind:kind, date:todayStr(), amount:'', party:'', partyGSTIN:'',
+      categoryKey:null, category:'', categoryIsNew:false, paymentLedger: defaultPaymentLedger(),
+      gstOn:false, gstRate:18, interState:false, itemsOn:false, items:[], moreOpen:false,
+      tdsOn:false, tdsSection:'', tdsRate:0, tcsOn:false, tcsSection:'', tcsRate:0, narration:'' };
+  }
+  const gstOn = !!(Number(v.CGST)||Number(v.SGST)||Number(v.IGST));
+  const items = (v.items||[]).map(function(i){ return { itemName:i.ItemName, godown:i.Godown||'', qty:Number(i.Qty), rate:Number(i.Rate) }; });
+  const catList = APP.quickCategories[kind==='Receipt'?'in':'out'];
+  const matched = catList.filter(function(c){ return c.ledger===v.Category; })[0];
+  return {
+    id:v.ID, number:v.Number, kind:kind, date:(v.Date+'').substring(0,10),
+    amount: round2(Number(v.Assessable)+Number(v.CGST)+Number(v.SGST)+Number(v.IGST)),
+    party:v.Party||'', partyGSTIN:v.PartyGSTIN||'',
+    categoryKey: matched?matched.key:null, category:v.Category, categoryIsNew:false,
+    paymentLedger:v.PaymentLedger, gstOn:gstOn, gstRate:Number(v.GSTRate)||18, interState:!!v.IsInterState,
+    itemsOn: items.length>0, items:items, moreOpen: gstOn || items.length>0 || !!Number(v.TDSAmount) || !!Number(v.TCSAmount) || !!v.PartyGSTIN,
+    tdsOn: !!Number(v.TDSAmount), tdsSection:v.TDSSection||'', tdsRate:Number(v.TDSRate)||0,
+    tcsOn: !!Number(v.TCSAmount), tcsSection:v.TCSSection||'', tcsRate:Number(v.TCSRate)||0,
+    narration:v.Narration||''
+  };
+}
+function renderQuickForm(kind, editVoucher){
+  setActiveNav('home');
+  formState = buildFormState(kind, editVoucher);
+  drawQuickForm();
+  loadRecentForKind(kind);
+}
+function drawQuickForm(){
+  const f = formState;
+  const isIn = f.kind==='Receipt';
+  const catList = APP.quickCategories[isIn?'in':'out'];
+  const paymentLedgers = APP.ledgers.filter(function(l){ return l.Group==='Cash-in-Hand'||l.Group==='Bank Accounts'; });
+  const selectedCatDef = catList.filter(function(c){ return c.key===f.categoryKey; })[0];
+
+  let html = '<h1 class="page-title">'+(isIn?'💰 Money In':'💸 Money Out')+'</h1>' +
+    '<p class="page-sub">'+(f.id?'Editing '+escHtml(f.number):'Quick and simple — no accounting knowledge needed')+'</p>' +
+    '<div class="panel">';
+
+  html += '<div class="grid-2">' +
+    '<div class="field big-amount"><label>Amount (₹)</label><input type="number" step="any" id="f-amount" value="'+f.amount+'" placeholder="0.00" oninput="onAmountInput(this.value)"></div>' +
+    '<div class="field"><label>Date</label><input type="date" id="f-date" value="'+f.date+'" onchange="formState.date=this.value"></div>' +
+  '</div>';
+
+  html += '<div class="field"><label>What\'s this for?</label><div class="category-grid">' +
+    catList.map(function(c){ return '<button type="button" class="cat-btn'+(f.categoryKey===c.key?' selected':'')+'" onclick="pickCategory(\''+c.key+'\')"><span class="ci">'+c.icon+'</span>'+c.label+'</button>'; }).join('') +
+    '<button type="button" class="cat-btn more" onclick="openCategoryPicker()"><span class="ci">⋯</span>'+(f.category && !f.categoryKey ? 'Change' : 'More')+'</button>' +
+  '</div>';
+  if(f.category && !f.categoryKey){ html += '<div style="font-size:12.5px;color:var(--ink-soft);margin-top:2px;">Selected: <strong>'+escHtml(f.category)+'</strong></div>'; }
+  html += '</div>';
+
+  html += '<div class="field"><label>Who '+(isIn?'paid you':'did you pay')+'? (optional)</label>' +
+    '<input type="text" id="f-party" list="party-list" value="'+escAttr(f.party)+'" placeholder="Name" onchange="formState.party=this.value">' +
+    '<datalist id="party-list">'+APP.partyNames.map(function(p){ return '<option value="'+escAttr(p)+'">'; }).join('')+'</datalist>' +
+  '</div>';
+
+  html += '<div class="field"><label>'+(isIn?'Received via':'Paid via')+'</label><div class="category-grid">' +
+    paymentLedgers.map(function(l){
+      const icon = l.Group==='Cash-in-Hand' ? '💵' : '🏦';
+      return '<button type="button" class="cat-btn'+(f.paymentLedger===l.Name?' selected':'')+'" onclick="pickPaymentLedger('+jsStr(l.Name)+')"><span class="ci">'+icon+'</span>'+escHtml(l.Name)+'</button>';
+    }).join('') +
+    '<button type="button" class="cat-btn more" onclick="openPaymentLedgerPicker()"><span class="ci">⋯</span>More</button>' +
+  '</div></div>';
+
+  html += '<span class="more-toggle" onclick="toggleMoreDetail()">'+(f.moreOpen?'▲ Hide':'▼ Add')+' GST, items, or tax deduction (optional)</span>';
+  html += '<div class="more-detail'+(f.moreOpen?' open':'')+'" id="more-detail">' + renderMoreDetail(f, selectedCatDef) + '</div>';
+
+  html += '<div class="rule"></div>' + computeAndShowPreviewHtml(f);
+  html += '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px;">' +
+    '<button class="btn secondary" onclick="renderQuickForm(\''+f.kind+'\')">Reset</button>' +
+    '<button class="btn brass" onclick="saveQuickForm()">'+(f.id?'Save changes':'Save')+'</button>' +
+  '</div></div>';
+
+  html += '<div class="panel"><div class="panel-head"><h2>Recent '+(isIn?'money in':'money out')+'</h2></div><div id="recent-kind-list"></div></div>';
+  document.getElementById('main').innerHTML = html;
+}
+function toggleMoreDetail(){ formState.moreOpen = !formState.moreOpen; drawQuickForm(); }
+function renderMoreDetail(f, catDef){
+  const isIn = f.kind==='Receipt';
+  const showGSTOption = !catDef || !!catDef.supportsGST;
+  const supportsItems = catDef ? !!catDef.supportsItems : false;
+  const supportsTDS = !isIn;
+  const supportsTCS = isIn && f.category==='Sales Account';
+  let html = '';
+
+  if(showGSTOption){
+    html += '<div class="field checkbox"><input type="checkbox" id="f-gst-on" '+(f.gstOn?'checked':'')+' onchange="onToggle(\'gstOn\',this.checked)"><label style="margin:0;">This includes GST</label></div>';
+    if(f.gstOn){
+      html += '<div class="grid-2">' +
+        '<div class="field"><label>GST rate %</label><select id="f-gst-rate" onchange="formState.gstRate=Number(this.value); drawQuickForm();">' +
+          APP.gstRates.map(function(r){ return '<option value="'+r+'" '+(Number(f.gstRate)===Number(r)?'selected':'')+'>'+r+'%</option>'; }).join('') +
+        '</select></div>' +
+        '<div class="field"><label>Interstate transaction?</label><select id="f-interstate" onchange="onToggle(\'interState\', this.value===\'yes\')">' +
+          '<option value="no" '+(!f.interState?'selected':'')+'>No — same state</option>' +
+          '<option value="yes" '+(f.interState?'selected':'')+'>Yes — different state</option>' +
+        '</select></div>' +
+      '</div>' +
+      '<div class="field"><label>'+(isIn?'Customer':'Supplier')+' GSTIN (optional)</label><input type="text" id="f-gstin" value="'+escAttr(f.partyGSTIN)+'" onchange="formState.partyGSTIN=this.value"></div>' +
+      '<div style="font-size:12px;color:var(--ink-soft);margin:-6px 0 12px;">Enter the total amount you '+(isIn?'received':'paid')+' above — we work out the tax from it.</div>';
+    }
+  }
+  if(supportsItems){
+    html += '<div class="field checkbox"><input type="checkbox" id="f-items-on" '+(f.itemsOn?'checked':'')+' onchange="onToggle(\'itemsOn\',this.checked)"><label style="margin:0;">List the items '+(isIn?'sold':'purchased')+' (keeps stock accurate)</label></div>';
+    if(f.itemsOn){ if(!f.items.length) f.items.push({itemName:'',godown:'',qty:1,rate:0}); html += renderItemRows(f); }
+  }
+  if(supportsTDS){
+    html += '<div class="field checkbox"><input type="checkbox" id="f-tds-on" '+(f.tdsOn?'checked':'')+' onchange="onToggle(\'tdsOn\',this.checked)"><label style="margin:0;">I deducted TDS on this payment</label></div>';
+    if(f.tdsOn){
+      const sectionOptions = APP.tdsSections.map(function(s){ return '<option value="'+escAttr(s.Section)+'" data-rate="'+s.Rate+'" '+(f.tdsSection===s.Section?'selected':'')+'>'+escHtml(s.Section)+' — '+escHtml(s.Description)+' ('+s.Rate+'%)</option>'; }).join('');
+      html += '<div class="grid-2">' +
+        '<div class="field"><label>Section</label><select id="f-tds-section" onchange="onTDSSectionChange(this)"><option value="">Select…</option>'+sectionOptions+'</select></div>' +
+        '<div class="field"><label>Rate %</label><input type="number" step="any" id="f-tds-rate" value="'+f.tdsRate+'" onchange="formState.tdsRate=Number(this.value)||0; drawQuickForm();"></div>' +
+      '</div>';
+    }
+  }
+  if(supportsTCS){
+    html += '<div class="field checkbox"><input type="checkbox" id="f-tcs-on" '+(f.tcsOn?'checked':'')+' onchange="onToggle(\'tcsOn\',this.checked)"><label style="margin:0;">I collected TCS on this sale</label></div>';
+    if(f.tcsOn){
+      const sectionOptions = APP.tcsSections.map(function(s){ return '<option value="'+escAttr(s.Section)+'" data-rate="'+s.Rate+'" '+(f.tcsSection===s.Section?'selected':'')+'>'+escHtml(s.Section)+' — '+escHtml(s.Description)+' ('+s.Rate+'%)</option>'; }).join('');
+      html += '<div class="grid-2">' +
+        '<div class="field"><label>Section</label><select id="f-tcs-section" onchange="onTCSSectionChange(this)"><option value="">Select…</option>'+sectionOptions+'</select></div>' +
+        '<div class="field"><label>Rate %</label><input type="number" step="any" id="f-tcs-rate" value="'+f.tcsRate+'" onchange="formState.tcsRate=Number(this.value)||0; drawQuickForm();"></div>' +
+      '</div>';
+    }
+  }
+  html += '<div class="field"><label>Notes (optional)</label><textarea id="f-narration" onchange="formState.narration=this.value">'+escHtml(f.narration)+'</textarea></div>';
+  return html;
+}
+function renderItemRows(f){
+  const dataListHtml = '<datalist id="stock-item-list">'+APP.stockItems.map(function(i){ return '<option value="'+escAttr(i.Name)+'">'; }).join('')+'</datalist>';
+  const rows = f.items.map(function(row, idx){
+    return '<tr>' +
+      '<td><input type="text" list="stock-item-list" value="'+escAttr(row.itemName)+'" onchange="onItemChange('+idx+',\'itemName\',this.value)"></td>' +
+      '<td class="num"><input type="number" step="any" value="'+row.qty+'" style="width:70px;" onchange="onItemChange('+idx+',\'qty\',this.value)"></td>' +
+      '<td class="num"><input type="number" step="any" value="'+row.rate+'" style="width:90px;" onchange="onItemChange('+idx+',\'rate\',this.value)"></td>' +
+      '<td class="num mono">'+fmt2(row.qty*row.rate)+'</td>' +
+      '<td><button type="button" class="icon-btn" onclick="removeItemRow('+idx+')">✕</button></td>' +
+    '</tr>';
+  }).join('');
+  return dataListHtml + '<table class="data" style="margin-bottom:8px;"><thead><tr><th>Item</th><th>Qty</th><th>Rate</th><th>Amount</th><th></th></tr></thead><tbody>'+rows+'</tbody></table>' +
+    '<button type="button" class="btn secondary small" onclick="addItemRow()">+ Add item</button>';
+}
+function addItemRow(){ formState.items.push({itemName:'',godown:'',qty:1,rate:0}); drawQuickForm(); }
+function removeItemRow(idx){ formState.items.splice(idx,1); drawQuickForm(); }
+function onItemChange(idx, field, val){
+  if(field==='qty'||field==='rate') formState.items[idx][field] = Number(val)||0; else formState.items[idx][field] = val;
+  drawQuickForm();
+}
+function onAmountInput(value){ formState.amount = value===''?'':Number(value); const el=document.getElementById('preview-holder'); if(el) el.innerHTML = computePreviewInnerHtml(formState); }
+function onToggle(field, checked){ formState[field] = checked; drawQuickForm(); }
+function pickCategory(key){
+  const catList = APP.quickCategories[formState.kind==='Receipt'?'in':'out'];
+  const c = catList.filter(function(x){ return x.key===key; })[0];
+  if(!c) return;
+  formState.categoryKey = key; formState.category = c.ledger; formState.categoryIsNew = false;
+  if(!c.supportsItems) formState.itemsOn = false;
+  if(!c.supportsGST) formState.gstOn = false;
+  if(c.ledger !== 'Sales Account') formState.tcsOn = false;
+  drawQuickForm();
+}
+function pickPaymentLedger(name){ formState.paymentLedger = name; drawQuickForm(); }
+function onTDSSectionChange(sel){
+  const opt = sel.options[sel.selectedIndex];
+  formState.tdsSection = sel.value; formState.tdsRate = opt ? Number(opt.getAttribute('data-rate'))||0 : 0;
+  drawQuickForm();
+}
+function onTCSSectionChange(sel){
+  const opt = sel.options[sel.selectedIndex];
+  formState.tcsSection = sel.value; formState.tcsRate = opt ? Number(opt.getAttribute('data-rate'))||0 : 0;
+  drawQuickForm();
+}
+
+function computeQuickPreview(f){
+  const amt = Number(f.amount)||0;
+  let assessable = amt, cgst=0, sgst=0, igst=0;
+  if(f.itemsOn && f.items.length){
+    assessable=0;
+    f.items.forEach(function(it){
+      const a = round2((Number(it.qty)||0)*(Number(it.rate)||0));
+      assessable += a;
+      if(f.gstOn){
+        const rate = Number(f.gstRate)||0;
+        if(f.interState){ igst += round2(a*rate/100); } else { const c = round2(a*rate/200); cgst+=c; sgst+=c; }
+      }
+    });
+    assessable=round2(assessable); cgst=round2(cgst); sgst=round2(sgst); igst=round2(igst);
+  } else if(f.gstOn){
+    const rate = Number(f.gstRate)||0;
+    if(rate>0){
+      assessable = round2(amt/(1+rate/100));
+      const tax = round2(amt-assessable);
+      if(f.interState){ igst=tax; } else { cgst=round2(tax/2); sgst=cgst; }
+    }
+  }
+  const baseTotal = round2(assessable+cgst+sgst+igst);
+  let tdsAmt=0, tcsAmt=0;
+  if(f.kind==='Payment' && f.tdsOn && f.tdsRate){ tdsAmt = round2(assessable*Number(f.tdsRate)/100); }
+  if(f.kind==='Receipt' && f.tcsOn && f.tcsRate){ tcsAmt = round2(baseTotal*Number(f.tcsRate)/100); }
+  const finalCash = f.kind==='Receipt' ? round2(baseTotal+tcsAmt) : round2(baseTotal-tdsAmt);
+  return { assessable:assessable, cgst:cgst, sgst:sgst, igst:igst, tdsAmt:tdsAmt, tcsAmt:tcsAmt, finalCash:finalCash, baseTotal:baseTotal };
+}
+function computePreviewInnerHtml(f){
+  const hasAmount = (f.itemsOn && f.items.length) ? f.items.some(function(i){return Number(i.qty)&&Number(i.rate);}) : (Number(f.amount)>0);
+  if(!hasAmount) return '<div style="color:var(--ink-soft);font-size:13px;">Enter an amount to see the total.</div>';
+  const p = computeQuickPreview(f);
+  const isIn = f.kind==='Receipt';
+  let html = '<div style="margin-left:auto;max-width:320px;">';
+  if(f.gstOn){
+    html += '<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:13px;"><span>Taxable value</span><span class="mono">₹'+fmt2(p.assessable)+'</span></div>';
+    if(p.cgst) html += '<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:13px;"><span>CGST + SGST</span><span class="mono">₹'+fmt2(p.cgst+p.sgst)+'</span></div>';
+    if(p.igst) html += '<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:13px;"><span>IGST</span><span class="mono">₹'+fmt2(p.igst)+'</span></div>';
+  }
+  if(p.tdsAmt) html += '<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:13px;color:var(--red);"><span>TDS deducted</span><span class="mono">-₹'+fmt2(p.tdsAmt)+'</span></div>';
+  if(p.tcsAmt) html += '<div style="display:flex;justify-content:space-between;padding:3px 0;font-size:13px;color:var(--green);"><span>TCS collected</span><span class="mono">+₹'+fmt2(p.tcsAmt)+'</span></div>';
+  html += '<div style="display:flex;justify-content:space-between;padding-top:8px;margin-top:4px;border-top:2px solid var(--ink);font-weight:700;font-size:17px;"><span>'+(isIn?'You receive':'You pay')+'</span><span class="mono">₹'+fmt2(p.finalCash)+'</span></div></div>';
+  return html;
+}
+function computeAndShowPreviewHtml(f){ return '<div id="preview-holder">'+computePreviewInnerHtml(f)+'</div>'; }
+
+async function loadRecentForKind(kind){
+  const rows = await apiCall('listVouchers', [kind, null, null]);
+  _rows = rows.slice(0,15);
+  const el = document.getElementById('recent-kind-list');
+  if(el) el.innerHTML = renderTxnList(_rows);
+}
+
+async function saveQuickForm(){
+  const f = formState;
+  if(!f.category){ toast('Choose what this is for.', true); return; }
+  if(!f.paymentLedger){ toast('Choose cash or a bank account.', true); return; }
+  if(!f.itemsOn && (!f.amount || Number(f.amount)<=0)){ toast('Enter an amount.', true); return; }
+  if(f.itemsOn && f.items.filter(function(i){ return i.itemName; }).length===0){ toast('Add at least one item, or turn off the items toggle.', true); return; }
+
+  const payload = {
+    kind: f.kind, date: f.date, amount: f.itemsOn ? 0 : Number(f.amount),
+    party: f.party, partyGSTIN: f.partyGSTIN,
+    categoryKey: f.categoryKey, category: f.category, categoryIsNew: f.categoryIsNew,
+    paymentLedger: f.paymentLedger,
+    gst: f.gstOn ? { rate: Number(f.gstRate), interState: !!f.interState } : null,
+    tds: (f.kind==='Payment' && f.tdsOn) ? { section: f.tdsSection, rate: Number(f.tdsRate) } : null,
+    tcs: (f.kind==='Receipt' && f.tcsOn) ? { section: f.tcsSection, rate: Number(f.tcsRate) } : null,
+    items: f.itemsOn ? f.items.filter(function(i){ return i.itemName; }).map(function(i){ return { itemName:i.itemName, godown:i.godown||'', qty:i.qty, rate:i.rate, gstRate: f.gstOn?Number(f.gstRate):0 }; }) : [],
+    narration: f.narration
+  };
+  if(f.id){ payload.id = f.id; payload.number = f.number; }
+
+  try{
+    const res = await apiCall('saveQuickEntry', [payload]);
+    toast((f.kind==='Receipt'?'Money in':'Money out')+' saved — ₹'+fmt2(res.totalAmount)+'.');
+    const partyName = (payload.party||'').trim();
+    if(partyName && APP.partyNames.indexOf(partyName)===-1){ APP.partyNames.push(partyName); APP.partyNames.sort(); }
+    const refreshes = [];
+    if(payload.categoryIsNew){ refreshes.push(apiCall('listLedgers').then(function(r){ APP.ledgers = r; })); }
+    if(payload.items.length){ refreshes.push(apiCall('listStockItems').then(function(r){ APP.stockItems = r; })); }
+    if(refreshes.length){ await Promise.all(refreshes); }
+    if(res.complianceAlerts && res.complianceAlerts.length){ showComplianceAlerts(res.complianceAlerts, f.kind); }
+    else { renderQuickForm(f.kind); }
+  }catch(e){}
+}
+function showComplianceAlerts(alerts, kind){
+  const html = alerts.map(function(a){ return '<div class="alert-item '+a.severity+'">'+escHtml(a.message)+'</div>'; }).join('') +
+    '<div style="font-size:11.5px;color:var(--ink-soft);margin-top:6px;">These are indicative reminders based on simple thresholds, not professional tax advice. They have been saved to your Compliance log.</div>';
+  document.getElementById('modal').innerHTML = '<h3>⚠ Compliance reminder'+(alerts.length>1?'s':'')+'</h3>'+html+
+    '<div class="modal-actions">' +
+    '<button class="btn secondary" onclick="closeModal(); navigate(\'compliance\');">View compliance log</button>' +
+    '<button class="btn brass" id="modal-save-btn">Got it</button>' +
+    '</div>';
+  document.getElementById('modal-save-btn').onclick = function(){ closeModal(); renderQuickForm(kind); };
+  document.getElementById('modal-overlay').classList.add('show');
+}
+
+/* ============================================================
+   JOURNAL ENTRY — for adjustments that don't involve money moving in or out
+   ============================================================ */
+function buildJournalState(v){
+  if(!v){
+    return { id:null, number:null, date: todayStr(), lines: [ {ledger:'', debit:'', credit:''}, {ledger:'', debit:'', credit:''} ], narration:'' };
+  }
+  const lines = (v.ledgerEntries||[]).map(function(e){ return { ledger: e.LedgerName, debit: Number(e.Debit)||'', credit: Number(e.Credit)||'' }; });
+  return {
+    id:v.ID, number:v.Number, date:(v.Date+'').substring(0,10),
+    lines: lines.length>=2 ? lines : [{ledger:'',debit:'',credit:''},{ledger:'',debit:'',credit:''}],
+    narration: v.Narration||''
+  };
+}
+function renderJournalForm(editVoucher){
+  setActiveNav('home');
+  journalState = buildJournalState(editVoucher);
+  drawJournalForm();
+  loadRecentJournal();
+}
+function drawJournalForm(){
+  const j = journalState;
+  const totDr = round2(j.lines.reduce(function(s,l){ return s+(Number(l.debit)||0); },0));
+  const totCr = round2(j.lines.reduce(function(s,l){ return s+(Number(l.credit)||0); },0));
+  const balanced = Math.abs(totDr-totCr) < 0.01 && totDr > 0;
+
+  const rows = j.lines.map(function(l, idx){
+    return '<tr>' +
+      '<td><button type="button" class="ledger-chip'+(l.ledger?'':' empty')+'" onclick="openJournalLinePicker('+idx+')">'+(l.ledger?escHtml(l.ledger):'Choose ledger…')+'</button></td>' +
+      '<td class="num"><input type="number" step="any" value="'+l.debit+'" onchange="onJournalLineChange('+idx+',\'debit\',this.value)"></td>' +
+      '<td class="num"><input type="number" step="any" value="'+l.credit+'" onchange="onJournalLineChange('+idx+',\'credit\',this.value)"></td>' +
+      '<td><button type="button" class="icon-btn" onclick="removeJournalLine('+idx+')" '+(j.lines.length<=2?'disabled':'')+'>✕</button></td>' +
+    '</tr>';
+  }).join('');
+
+  document.getElementById('main').innerHTML =
+    '<h1 class="page-title">⚖️ Journal entry</h1>' +
+    '<p class="page-sub">For adjustments that don\'t involve money moving in or out — like depreciation, write-offs, or correcting an earlier entry. If money actually changed hands, use Money In or Money Out instead.</p>' +
+    '<div class="panel">' +
+    '<div class="field" style="max-width:220px;"><label>Date</label><input type="date" value="'+j.date+'" onchange="journalState.date=this.value"></div>' +
+    '<div class="table-wrap"><table class="data journal-table"><thead><tr><th>Ledger</th><th class="num">Debit</th><th class="num">Credit</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>' +
+    '<div style="display:flex;gap:10px;margin:10px 0 16px;flex-wrap:wrap;">' +
+    '<button type="button" class="btn secondary small" onclick="addJournalLine()">+ Add another line</button>' +
+    '<button type="button" class="btn secondary small" onclick="balanceJournalLastLine()">Balance last line</button>' +
+    '</div>' +
+    '<div style="display:flex;justify-content:flex-end;gap:24px;margin-bottom:14px;font-size:13.5px;flex-wrap:wrap;">' +
+    '<span>Total debit: <strong class="mono">₹'+fmt2(totDr)+'</strong></span>' +
+    '<span>Total credit: <strong class="mono">₹'+fmt2(totCr)+'</strong></span>' +
+    '<span class="balance-indicator '+(balanced?'ok':'bad')+'">'+(balanced?'Balanced ✓':'Not balanced')+'</span>' +
+    '</div>' +
+    '<div class="field"><label>What\'s this for?</label><textarea id="j-narration" placeholder="e.g. Depreciation for Q1, writing off an old advance…" onchange="journalState.narration=this.value">'+escHtml(j.narration)+'</textarea></div>' +
+    '<div style="display:flex;justify-content:flex-end;gap:10px;">' +
+    '<button class="btn secondary" onclick="renderJournalForm()">Reset</button>' +
+    '<button class="btn brass" onclick="saveJournalForm()">'+(j.id?'Save changes':'Save entry')+'</button>' +
+    '</div></div>' +
+    '<div class="panel"><div class="panel-head"><h2>Recent journal entries</h2></div><div id="recent-journal-list"></div></div>';
+}
+function onJournalLineChange(idx, field, value){
+  journalState.lines[idx][field] = value===''?'':(Number(value)||0);
+  drawJournalForm();
+}
+function addJournalLine(){ journalState.lines.push({ledger:'',debit:'',credit:''}); drawJournalForm(); }
+function removeJournalLine(idx){
+  if(journalState.lines.length<=2){ toast('A journal entry needs at least two lines.', true); return; }
+  journalState.lines.splice(idx,1);
+  drawJournalForm();
+}
+function balanceJournalLastLine(){
+  const lines = journalState.lines;
+  const totDr = lines.reduce(function(s,l){ return s+(Number(l.debit)||0); },0);
+  const totCr = lines.reduce(function(s,l){ return s+(Number(l.credit)||0); },0);
+  const diff = round2(totDr-totCr);
+  const last = lines[lines.length-1];
+  if(diff>0){ last.credit = round2((Number(last.credit)||0)+diff); }
+  else if(diff<0){ last.debit = round2((Number(last.debit)||0)-diff); }
+  drawJournalForm();
+}
+function openJournalLinePicker(idx){
+  openLedgerPicker({
+    title: 'Choose a ledger', ledgers: APP.ledgers, defaultNewGroup: 'Indirect Expenses',
+    onSelect: function(name){ journalState.lines[idx].ledger = name; drawJournalForm(); }
+  });
+}
+async function loadRecentJournal(){
+  const rows = await apiCall('listVouchers', ['Journal', null, null]);
+  _rows = rows.slice(0,15);
+  const el = document.getElementById('recent-journal-list');
+  if(el) el.innerHTML = renderTxnList(_rows);
+}
+async function saveJournalForm(){
+  const j = journalState;
+  const lines = j.lines.filter(function(l){ return l.ledger && (Number(l.debit)||Number(l.credit)); });
+  if(lines.length<2){ toast('Add at least two ledger lines.', true); return; }
+  const totDr = round2(lines.reduce(function(s,l){ return s+(Number(l.debit)||0); },0));
+  const totCr = round2(lines.reduce(function(s,l){ return s+(Number(l.credit)||0); },0));
+  if(Math.abs(totDr-totCr) > 0.01){ toast('Debit and credit totals must match before saving.', true); return; }
+  const payload = { date:j.date, lines: lines.map(function(l){ return {ledger:l.ledger, debit:Number(l.debit)||0, credit:Number(l.credit)||0}; }), narration:j.narration };
+  if(j.id){ payload.id = j.id; payload.number = j.number; }
+  try{
+    const res = await apiCall('saveJournalEntry', [payload]);
+    toast('Journal entry saved — ₹'+fmt2(res.totalAmount)+'.');
+    renderJournalForm();
+  }catch(e){}
+}
+
+/* ============================================================
+   LEDGER PICKER (grouped, searchable, with inline "create new")
+   ============================================================ */
+function openCategoryPicker(){
+  const isIn = formState.kind==='Receipt';
+  const excludeGroups = ['Cash-in-Hand','Bank Accounts','Duties & Taxes (Output)','Duties & Taxes (Input)'];
+  const excludeNames = ['Round Off'];
+  const relevantLedgers = APP.ledgers.filter(function(l){ return excludeGroups.indexOf(l.Group)===-1 && excludeNames.indexOf(l.Name)===-1; });
+  openLedgerPicker({
+    title: 'Choose a category', ledgers: relevantLedgers, defaultNewGroup: isIn ? 'Indirect Income' : 'Indirect Expenses',
+    onSelect: function(name){
+      formState.category = name; formState.categoryKey = null;
+      formState.categoryIsNew = !APP.ledgers.some(function(l){ return l.Name===name; });
+      formState.itemsOn = false;
+      if(name !== 'Sales Account') formState.tcsOn = false;
+      drawQuickForm();
+    }
+  });
+}
+function openPaymentLedgerPicker(){
+  const relevantLedgers = APP.ledgers.filter(function(l){ return l.Group==='Cash-in-Hand' || l.Group==='Bank Accounts'; });
+  openLedgerPicker({
+    title: 'Choose an account', ledgers: relevantLedgers, defaultNewGroup: 'Bank Accounts',
+    onSelect: function(name){ formState.paymentLedger = name; drawQuickForm(); }
+  });
+}
+function openLedgerPicker(opts){
+  const grouped = {};
+  opts.ledgers.forEach(function(l){ (grouped[l.Group]=grouped[l.Group]||[]).push(l); });
+  const groupNames = Object.keys(grouped).sort();
+  function listHtml(filterText){
+    filterText = (filterText||'').trim().toLowerCase();
+    let html = '';
+    groupNames.forEach(function(g){
+      const items = grouped[g].filter(function(l){ return !filterText || l.Name.toLowerCase().indexOf(filterText)!==-1; });
+      if(!items.length) return;
+      html += '<div class="picker-group-title">'+escHtml(g)+'</div>';
+      items.forEach(function(l){ html += '<div class="picker-item" onclick="selectFromLedgerPicker('+jsStr(l.Name)+')">'+escHtml(l.Name)+'</div>'; });
+    });
+    return html || '<div class="empty-state">No matching ledgers.</div>';
+  }
+  window._pickerOnSelect = opts.onSelect;
+  window._pickerDefaultGroup = opts.defaultNewGroup;
+  window._pickerListHtml = listHtml;
+  const bodyHtml =
+    '<div class="picker-search"><input type="text" placeholder="Search…" oninput="document.getElementById(\'picker-list\').innerHTML = window._pickerListHtml(this.value)"></div>' +
+    '<button type="button" class="btn brass full" style="margin-bottom:10px;" onclick="showLedgerCreateForm()">+ Create new ledger</button>' +
+    '<div class="picker-list" id="picker-list">'+listHtml('')+'</div>';
+  showModal(opts.title, bodyHtml, null);
+}
+function selectFromLedgerPicker(name){ closeModal(); if(window._pickerOnSelect) window._pickerOnSelect(name); }
+function showLedgerCreateForm(){
+  const allGroups = APP.groups.map(function(g){ return g.Name; }).sort();
+  const groupOptions = allGroups.map(function(g){ return '<option value="'+escAttr(g)+'" '+(g===window._pickerDefaultGroup?'selected':'')+'>'+escHtml(g)+'</option>'; }).join('');
+  const html = '<div class="field"><label>Ledger name</label><input type="text" id="lc-name" placeholder="e.g. Diwali Bonus"></div>' +
+    '<div class="field"><label>Group</label><select id="lc-group">'+groupOptions+'</select></div>';
+  showModal('Create new ledger', html, async function(){
+    const name = document.getElementById('lc-name').value.trim();
+    const group = document.getElementById('lc-group').value;
+    if(!name){ toast('Enter a ledger name.', true); return; }
+    if(APP.ledgers.some(function(l){ return l.Name.toLowerCase()===name.toLowerCase(); })){ toast('A ledger with that name already exists.', true); return; }
+    try{
+      APP.ledgers = await apiCall('saveLedger', [{ Name:name, Group:group, OpeningBalance:0, OpeningType:'Dr', IsActive:true }]);
+      closeModal(); toast('Ledger created.');
+      if(window._pickerOnSelect) window._pickerOnSelect(name);
+    }catch(e){}
+  });
+}
+
+/* ============================================================
+   REPORTS
+   ============================================================ */
+const REPORT_LIST = [
+  {key:'dayBook', label:'All transactions', desc:'Every entry, in one list'},
+  {key:'ledger', label:'Ledger statement', desc:'Running balance for any account'},
+  {key:'cashBook', label:'Cash book', desc:'All cash movement'},
+  {key:'bankBook', label:'Bank book', desc:'Pick a bank account'},
+  {key:'trialBalance', label:'Trial balance', desc:'Every account, balanced'},
+  {key:'pnl', label:'Profit & loss', desc:'Income vs expense'},
+  {key:'balanceSheet', label:'Balance sheet', desc:'Assets vs liabilities'},
+  {key:'stockSummary', label:'Stock summary', desc:'Quantity & value by item'},
+  {key:'stockItemLedger', label:'Stock item ledger', desc:'Movement of one item'},
+  {key:'gstr1', label:'GSTR-1 summary', desc:'Outward supply summary'},
+  {key:'gstr3b', label:'GSTR-3B summary', desc:'Output tax vs. ITC'},
+  {key:'tds', label:'TDS report', desc:'Tax deducted on payments'},
+  {key:'tcs', label:'TCS report', desc:'Tax collected on sales'}
+];
+function renderReportsMenu(){
+  document.getElementById('main').innerHTML = '<h1 class="page-title">Reports</h1><p class="page-sub">Tap a report to open it.</p>' +
+    '<div class="report-menu">' + REPORT_LIST.map(function(r){ return '<div class="report-card" onclick="navigate(\'report:'+r.key+'\')"><div class="rt">'+r.label+'</div><div class="rd">'+r.desc+'</div></div>'; }).join('') + '</div>';
+}
+function renderReport(key){
+  const fns = {
+    dayBook: renderDayBook, ledger: renderLedgerReport, cashBook: function(){ renderCashBankReport('Cash'); },
+    bankBook: renderBankBookPicker, trialBalance: renderTrialBalance, pnl: renderPnL, balanceSheet: renderBalanceSheet,
+    stockSummary: renderStockSummary, stockItemLedger: renderStockItemLedgerPicker,
+    gstr1: renderGSTR1, gstr3b: renderGSTR3B, tds: renderTDSReport, tcs: renderTCSReport
+  };
+  (fns[key] || function(){ document.getElementById('main').innerHTML = '<div class="empty-state">Report not found.</div>'; })();
+}
+function dateRangeToolbar(fromId,toId,fromDefault,toDefault,onGo){
+  return '<div class="toolbar"><div class="field"><label>From</label><input type="date" id="'+fromId+'" value="'+fromDefault+'"></div>' +
+    '<div class="field"><label>To</label><input type="date" id="'+toId+'" value="'+toDefault+'"></div>' +
+    '<button class="btn brass" onclick="'+onGo+'">Generate</button>' +
+    '<button class="btn secondary" onclick="window.print()">Print</button></div>';
+}
+async function renderDayBook(){
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">All transactions</h1>' +
+    dateRangeToolbar('db-from','db-to', fyStartStr(), todayStr(), 'loadDayBook()') + '<div class="panel" id="db-holder"></div>';
+  loadDayBook();
+}
+async function loadDayBook(){
+  const from=document.getElementById('db-from').value, to=document.getElementById('db-to').value;
+  const rows = await apiCall('getDayBook',[from,to]);
+  const badgeInfo = {Receipt:{cls:'green',label:'In'}, Payment:{cls:'red',label:'Out'}, Journal:{cls:'neutral',label:'Journal'}};
+  const body = rows.length ? rows.map(function(r){
+    const b = badgeInfo[r.Kind] || {cls:'neutral', label:r.Kind};
+    return '<tr><td>'+r.Date+'</td><td><span class="badge '+b.cls+'">'+b.label+'</span></td><td class="mono">'+escHtml(r.Number)+'</td>' +
+      '<td>'+escHtml(r.Category)+'</td><td>'+escHtml(r.Party||'—')+'</td>' + amtCell(r.TotalAmount, r.Kind==='Receipt'?'cr':'') + '</tr>';
+  }).join('') : '<tr><td colspan="6"><div class="empty-state">No transactions in this period.</div></td></tr>';
+  document.getElementById('db-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Type</th><th>No.</th><th>Category</th><th>Who</th><th class="num">Amount</th></tr></thead><tbody>'+body+'</tbody></table></div>';
+}
+async function renderLedgerReport(){
+  const opts = APP.ledgers.map(function(l){ return '<option value="'+escAttr(l.Name)+'">'+escHtml(l.Name)+'</option>'; }).join('');
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">Ledger statement</h1>' +
+    '<div class="toolbar"><div class="field"><label>Ledger</label><select id="lg-name">'+opts+'</select></div>' +
+    '<div class="field"><label>From</label><input type="date" id="lg-from" value="'+fyStartStr()+'"></div>' +
+    '<div class="field"><label>To</label><input type="date" id="lg-to" value="'+todayStr()+'"></div>' +
+    '<button class="btn brass" onclick="loadLedgerReport()">Generate</button><button class="btn secondary" onclick="window.print()">Print</button></div>' +
+    '<div class="panel" id="lg-holder"></div>';
+  loadLedgerReport();
+}
+async function loadLedgerReport(){
+  const name=document.getElementById('lg-name').value, from=document.getElementById('lg-from').value, to=document.getElementById('lg-to').value;
+  const stmt = await apiCall('getLedgerStatement',[name,from,to]);
+  if(!stmt){ document.getElementById('lg-holder').innerHTML='<div class="empty-state">Not found.</div>'; return; }
+  let body = '<tr><td>'+from+'</td><td colspan="2"><em>Opening balance</em></td>'+amtCell(stmt.opening)+'</tr>';
+  stmt.entries.forEach(function(e){ body += '<tr><td>'+e.date+'</td><td>'+escHtml(e.voucherType)+' '+escHtml(e.voucherNumber)+'</td><td>'+escHtml(e.narration||'')+'</td>'+(e.debit?amtCell(e.debit):amtCell(-e.credit,'cr'))+'</tr>'; });
+  document.getElementById('lg-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Voucher</th><th>Narration</th><th class="num">Amount</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="3">Closing balance</td>'+amtCell(stmt.closing)+'</tr></tfoot></table></div>';
+}
+async function renderCashBankReport(name){
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">'+escHtml(name)+' book</h1>' +
+    dateRangeToolbar('cb-from','cb-to', fyStartStr(), todayStr(), 'loadCashBankReport('+jsStr(name)+')') + '<div class="panel" id="cb-holder"></div>';
+  loadCashBankReport(name);
+}
+async function loadCashBankReport(name){
+  const from=document.getElementById('cb-from').value, to=document.getElementById('cb-to').value;
+  const stmt = await apiCall('getCashBankBook',[name,from,to]);
+  let body = '<tr><td>'+from+'</td><td colspan="2"><em>Opening balance</em></td>'+amtCell(stmt.opening)+'</tr>';
+  stmt.entries.forEach(function(e){ body += '<tr><td>'+e.date+'</td><td>'+escHtml(e.voucherType)+' '+escHtml(e.voucherNumber)+'</td><td>'+escHtml(e.narration||'')+'</td>'+(e.debit?amtCell(e.debit):amtCell(-e.credit,'cr'))+'</tr>'; });
+  document.getElementById('cb-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Voucher</th><th>Narration</th><th class="num">Amount</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="3">Closing balance</td>'+amtCell(stmt.closing)+'</tr></tfoot></table></div>';
+}
+function renderBankBookPicker(){
+  const bankLedgers = APP.ledgers.filter(function(l){ return l.Group==='Bank Accounts'; });
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">Bank book</h1><p class="page-sub">Choose an account.</p>' +
+    '<div class="panel"><div class="grid-3">' + (bankLedgers.length ? bankLedgers.map(function(l){
+      return '<div class="kpi" style="cursor:pointer;" onclick="renderCashBankReport('+jsStr(l.Name)+')"><div class="label">'+escHtml(l.Name)+'</div><div class="value" style="font-size:14px;">Open →</div></div>';
+    }).join('') : '<div class="empty-state">No bank accounts yet — add one from a Money In/Out form.</div>') + '</div></div>';
+}
+async function renderTrialBalance(){
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">Trial balance</h1>' +
+    '<div class="toolbar"><div class="field"><label>As on</label><input type="date" id="tb-date" value="'+todayStr()+'"></div>' +
+    '<button class="btn brass" onclick="loadTrialBalance()">Generate</button><button class="btn secondary" onclick="window.print()">Print</button></div>' +
+    '<div class="panel" id="tb-holder"></div>';
+  loadTrialBalance();
+}
+async function loadTrialBalance(){
+  const date=document.getElementById('tb-date').value;
+  const tb = await apiCall('getTrialBalance',[date]);
+  const body = tb.rows.map(function(r){ return '<tr><td>'+escHtml(r.ledger)+'</td><td>'+escHtml(r.group)+'</td>'+amtCell(r.debit)+amtCell(r.credit)+'</tr>'; }).join('');
+  document.getElementById('tb-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Ledger</th><th>Group</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="2">Total</td>'+amtCell(tb.totalDebit)+amtCell(tb.totalCredit)+'</tr></tfoot></table></div>';
+}
+async function renderPnL(){
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">Profit &amp; loss</h1>' +
+    dateRangeToolbar('pl-from','pl-to', fyStartStr(), todayStr(), 'loadPnL()') + '<div class="panel" id="pl-holder"></div>';
+  loadPnL();
+}
+async function loadPnL(){
+  const from=document.getElementById('pl-from').value, to=document.getElementById('pl-to').value;
+  const p = await apiCall('getProfitAndLoss',[from,to]);
+  const inc = p.income.map(function(r){ return '<tr><td>'+escHtml(r.ledger)+'</td>'+amtCell(r.amount)+'</tr>'; }).join('');
+  const exp = p.expense.map(function(r){ return '<tr><td>'+escHtml(r.ledger)+'</td>'+amtCell(r.amount)+'</tr>'; }).join('');
+  document.getElementById('pl-holder').innerHTML = '<div class="grid-2">' +
+    '<div><h2 style="font-family:var(--serif);font-size:15px;">Income</h2><table class="data"><tbody>'+inc+'</tbody><tfoot><tr><td>Total income</td>'+amtCell(p.totalIncome)+'</tr></tfoot></table></div>' +
+    '<div><h2 style="font-family:var(--serif);font-size:15px;">Expense</h2><table class="data"><tbody>'+exp+'</tbody><tfoot><tr><td>Total expense</td>'+amtCell(p.totalExpense)+'</tr></tfoot></table></div>' +
+    '</div><div class="rule"></div><div class="kpi '+(p.netProfit>=0?'good':'warn')+'" style="max-width:280px;"><div class="label">'+(p.netProfit>=0?'Net profit':'Net loss')+'</div><div class="value">₹'+fmt2(Math.abs(p.netProfit))+'</div></div>';
+}
+async function renderBalanceSheet(){
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">Balance sheet</h1>' +
+    '<div class="toolbar"><div class="field"><label>As on</label><input type="date" id="bs-date" value="'+todayStr()+'"></div>' +
+    '<button class="btn brass" onclick="loadBalanceSheet()">Generate</button><button class="btn secondary" onclick="window.print()">Print</button></div>' +
+    '<div class="panel" id="bs-holder"></div>';
+  loadBalanceSheet();
+}
+async function loadBalanceSheet(){
+  const date=document.getElementById('bs-date').value;
+  const bs = await apiCall('getBalanceSheet',[date]);
+  const liab = bs.liabilities.map(function(r){ return '<tr><td>'+escHtml(r.ledger)+'</td>'+amtCell(r.amount)+'</tr>'; }).join('');
+  const ass = bs.assets.map(function(r){ return '<tr><td>'+escHtml(r.ledger)+'</td>'+amtCell(r.amount)+'</tr>'; }).join('');
+  document.getElementById('bs-holder').innerHTML = '<div class="grid-2">' +
+    '<div><h2 style="font-family:var(--serif);font-size:15px;">Liabilities</h2><table class="data"><tbody>'+liab+'</tbody><tfoot><tr><td>Total</td>'+amtCell(bs.totalLiabilities)+'</tr></tfoot></table></div>' +
+    '<div><h2 style="font-family:var(--serif);font-size:15px;">Assets</h2><table class="data"><tbody>'+ass+'</tbody><tfoot><tr><td>Total</td>'+amtCell(bs.totalAssets)+'</tr></tfoot></table></div>' +
+    '</div>';
+}
+async function renderStockSummary(){
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">Stock summary</h1><div class="panel" id="ss-holder"></div>';
+  const rows = await apiCall('getStockSummary',[todayStr()]);
+  const body = rows.length ? rows.map(function(r){
+    return '<tr><td>'+escHtml(r.item)+(r.belowReorder?' <span class="badge red">low</span>':'')+'</td><td>'+escHtml(r.unit)+'</td>' +
+      '<td class="num mono">'+fmtQty(r.openingQty)+'</td><td class="num mono">'+fmtQty(r.inQty)+'</td><td class="num mono">'+fmtQty(r.outQty)+'</td>' +
+      '<td class="num mono">'+fmtQty(r.closingQty)+'</td><td class="num">'+fmt2(r.avgRate)+'</td><td class="num">'+fmt2(r.closingValue)+'</td></tr>';
+  }).join('') : '<tr><td colspan="8"><div class="empty-state">No stock items yet — they appear automatically once you list items in a Money In/Out entry.</div></td></tr>';
+  document.getElementById('ss-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Item</th><th>Unit</th><th class="num">Opening</th><th class="num">In</th><th class="num">Out</th><th class="num">Closing</th><th class="num">Avg rate</th><th class="num">Value</th></tr></thead><tbody>'+body+'</tbody></table></div>';
+}
+function renderStockItemLedgerPicker(){
+  const opts = APP.stockItems.map(function(i){ return '<option value="'+escAttr(i.Name)+'">'+escHtml(i.Name)+'</option>'; }).join('');
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">Stock item ledger</h1>' +
+    '<div class="toolbar"><div class="field"><label>Item</label><select id="sil-item">'+(opts||'<option value="">—</option>')+'</select></div>' +
+    '<div class="field"><label>From</label><input type="date" id="sil-from" value="'+fyStartStr()+'"></div>' +
+    '<div class="field"><label>To</label><input type="date" id="sil-to" value="'+todayStr()+'"></div>' +
+    '<button class="btn brass" onclick="loadStockItemLedger()">Generate</button></div>' +
+    '<div class="panel" id="sil-holder"></div>';
+  if(opts) loadStockItemLedger(); else document.getElementById('sil-holder').innerHTML='<div class="empty-state">No stock items yet.</div>';
+}
+async function loadStockItemLedger(){
+  const item=document.getElementById('sil-item').value, from=document.getElementById('sil-from').value, to=document.getElementById('sil-to').value;
+  const data = await apiCall('getStockItemLedger',[item,from,to]);
+  let body = '<tr><td>'+from+'</td><td colspan="3"><em>Opening</em></td><td class="num mono">'+fmtQty(data.opening)+'</td></tr>';
+  data.entries.forEach(function(e){ body += '<tr><td>'+e.date+'</td><td>'+escHtml(e.voucherType)+'</td><td class="num mono">'+fmtQty(e.inQty)+'</td><td class="num mono">'+fmtQty(e.outQty)+'</td><td class="num mono">'+fmtQty(e.balance)+'</td></tr>'; });
+  document.getElementById('sil-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Voucher</th><th class="num">In</th><th class="num">Out</th><th class="num">Balance</th></tr></thead><tbody>'+body+'</tbody></table></div>';
+}
+async function renderGSTR1(){
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">GSTR-1 summary</h1>' +
+    dateRangeToolbar('g1-from','g1-to', monthStartStr(), todayStr(), 'loadGSTR1()') + '<div class="panel" id="g1-holder"></div>';
+  loadGSTR1();
+}
+async function loadGSTR1(){
+  const from=document.getElementById('g1-from').value, to=document.getElementById('g1-to').value;
+  const d = await apiCall('getGSTR1Summary',[from,to]);
+  const rateRows = d.rateWise.map(function(r){ return '<tr><td>'+r.rate+'%</td>'+amtCell(r.taxable)+amtCell(r.cgst)+amtCell(r.sgst)+amtCell(r.igst)+'</tr>'; }).join('');
+  document.getElementById('g1-holder').innerHTML =
+    '<div class="kpi-row">' +
+    '<div class="kpi"><div class="label">B2B sales ('+d.b2b.count+')</div><div class="value" style="font-size:17px;">₹'+fmt2(d.b2b.taxable)+'</div></div>' +
+    '<div class="kpi"><div class="label">B2C sales ('+d.b2c.count+')</div><div class="value" style="font-size:17px;">₹'+fmt2(d.b2c.taxable)+'</div></div>' +
+    '<div class="kpi good"><div class="label">Total output tax</div><div class="value" style="font-size:17px;">₹'+fmt2(d.b2b.cgst+d.b2b.sgst+d.b2b.igst+d.b2c.cgst+d.b2c.sgst+d.b2c.igst)+'</div></div>' +
+    '</div><div class="panel"><h2 style="font-family:var(--serif);font-size:15px;margin-top:0;">Rate-wise breakup</h2>' +
+    '<table class="data"><thead><tr><th>GST rate</th><th class="num">Taxable</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">IGST</th></tr></thead><tbody>'+(rateRows||'<tr><td colspan="5"><div class="empty-state">No GST sales in this period.</div></td></tr>')+'</tbody></table></div>';
+}
+async function renderGSTR3B(){
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">GSTR-3B summary</h1>' +
+    dateRangeToolbar('g3-from','g3-to', monthStartStr(), todayStr(), 'loadGSTR3B()') + '<div class="panel" id="g3-holder"></div>';
+  loadGSTR3B();
+}
+async function loadGSTR3B(){
+  const from=document.getElementById('g3-from').value, to=document.getElementById('g3-to').value;
+  const d = await apiCall('getGSTR3BSummary',[from,to]);
+  document.getElementById('g3-holder').innerHTML =
+    '<div class="grid-2">' +
+    '<div><h2 style="font-family:var(--serif);font-size:15px;">Outward (output tax)</h2><table class="data"><tbody>' +
+    '<tr><td>Taxable value</td>'+amtCell(d.outwardTaxable)+'</tr><tr><td>Output CGST</td>'+amtCell(d.outputCGST)+'</tr><tr><td>Output SGST</td>'+amtCell(d.outputSGST)+'</tr><tr><td>Output IGST</td>'+amtCell(d.outputIGST)+'</tr>' +
+    '</tbody></table></div>' +
+    '<div><h2 style="font-family:var(--serif);font-size:15px;">Inward (input tax credit)</h2><table class="data"><tbody>' +
+    '<tr><td>Taxable value</td>'+amtCell(d.inwardTaxable)+'</tr><tr><td>Input CGST</td>'+amtCell(d.itcCGST)+'</tr><tr><td>Input SGST</td>'+amtCell(d.itcSGST)+'</tr><tr><td>Input IGST</td>'+amtCell(d.itcIGST)+'</tr>' +
+    '</tbody></table></div></div><div class="rule"></div>' +
+    '<div class="kpi-row"><div class="kpi warn"><div class="label">Net GST payable</div><div class="value">₹'+fmt2(d.netPayable)+'</div></div>' +
+    '<div class="kpi good"><div class="label">ITC carried forward</div><div class="value">₹'+fmt2(d.itcCarryForward)+'</div></div></div>' +
+    '<p style="font-size:12px;color:var(--ink-soft);">Figures come from what you have entered here — verify against your records before filing.</p>';
+}
+async function renderTDSReport(){
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">TDS report</h1>' +
+    dateRangeToolbar('td-from','td-to', fyStartStr(), todayStr(), 'loadTDSReport()') + '<div class="panel" id="td-holder"></div>';
+  loadTDSReport();
+}
+async function loadTDSReport(){
+  const from=document.getElementById('td-from').value, to=document.getElementById('td-to').value;
+  const d = await apiCall('getTDSReport',[from,to]);
+  const body = d.rows.length ? d.rows.map(function(r){ return '<tr><td>'+r.date+'</td><td class="mono">'+escHtml(r.voucherNumber)+'</td><td>'+escHtml(r.party||'—')+'</td><td>'+escHtml(r.category||'')+'</td><td>'+escHtml(r.section||'')+'</td>'+amtCell(r.amount)+'</tr>'; }).join('') : '<tr><td colspan="6"><div class="empty-state">No TDS deducted in this period.</div></td></tr>';
+  document.getElementById('td-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Voucher</th><th>Party</th><th>Category</th><th>Section</th><th class="num">TDS</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="5">Total</td>'+amtCell(d.total)+'</tr></tfoot></table></div>';
+}
+async function renderTCSReport(){
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">TCS report</h1>' +
+    dateRangeToolbar('tc-from','tc-to', fyStartStr(), todayStr(), 'loadTCSReport()') + '<div class="panel" id="tc-holder"></div>';
+  loadTCSReport();
+}
+async function loadTCSReport(){
+  const from=document.getElementById('tc-from').value, to=document.getElementById('tc-to').value;
+  const d = await apiCall('getTCSReport',[from,to]);
+  const body = d.rows.length ? d.rows.map(function(r){ return '<tr><td>'+r.date+'</td><td class="mono">'+escHtml(r.voucherNumber)+'</td><td>'+escHtml(r.party||'—')+'</td><td>'+escHtml(r.section||'')+'</td>'+amtCell(r.amount)+'</tr>'; }).join('') : '<tr><td colspan="5"><div class="empty-state">No TCS collected in this period.</div></td></tr>';
+  document.getElementById('tc-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Voucher</th><th>Party</th><th>Section</th><th class="num">TCS</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="4">Total</td>'+amtCell(d.total)+'</tr></tfoot></table></div>';
+}
+
+/* ============================================================
+   COMPLIANCE
+   ============================================================ */
+async function renderCompliance(){
+  document.getElementById('main').innerHTML = '<h1 class="page-title">Compliance</h1><p class="page-sub">Reminders based on simple thresholds — not professional tax advice.</p>' +
+    '<div style="display:flex;gap:6px;margin-bottom:14px;">' +
+      '<button class="btn secondary small" onclick="loadComplianceTab(\'Open\')">Open</button>' +
+      '<button class="btn secondary small" onclick="loadComplianceTab(\'Reviewed\')">Reviewed</button>' +
+      '<button class="btn secondary small" onclick="loadComplianceTab(null)">All</button>' +
+    '</div><div class="panel" id="compliance-holder"></div>';
+  loadComplianceTab('Open');
+}
+async function loadComplianceTab(status){
+  const rows = await apiCall('getComplianceLog',[null,null,status]);
+  const holder = document.getElementById('compliance-holder');
+  if(!rows.length){ holder.innerHTML = '<div class="empty-state">Nothing here.</div>'; return; }
+  holder.innerHTML = rows.map(function(r){
+    const sevClass = r.Severity==='high'?'red':(r.Severity==='medium'?'amber':'neutral');
+    return '<div class="alert-item '+r.Severity+'">' +
+      '<div style="display:flex;justify-content:space-between;gap:10px;"><span class="badge '+sevClass+'">'+r.Severity+'</span><span style="font-size:11.5px;color:var(--ink-soft);">'+r.Date+' · '+escHtml(r.VoucherNumber)+'</span></div>' +
+      '<div style="margin:6px 0;">'+escHtml(r.Message)+'</div>' +
+      '<div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:11.5px;color:var(--ink-soft);">Status: '+r.Status+'</span>' +
+      (r.Status==='Open' ? '<button class="btn secondary small" onclick="markComplianceReviewed(\''+r.ID+'\')">Mark reviewed</button>' : '') + '</div></div>';
+  }).join('');
+}
+async function markComplianceReviewed(id){
+  await apiCall('updateComplianceStatus',[id,'Reviewed','']);
+  toast('Marked as reviewed.');
+  loadComplianceTab('Open');
+}
+
+/* ============================================================
+   SETTINGS
+   ============================================================ */
+function renderSettingsMenu(){
+  document.getElementById('main').innerHTML = '<h1 class="page-title">Settings</h1><div class="report-menu">' +
+    settingsCard('connection','Connection','Web app URL & secret key') +
+    settingsCard('profile','Company profile','Name, address, GSTIN, PAN') +
+    settingsCard('limits','Compliance limits','Cash & threshold amounts') +
+    settingsCard('ledgers','Ledgers','All accounts, grouped') +
+    settingsCard('groups','Account groups','Chart of accounts structure') +
+    settingsCard('stockItems','Stock items','Inventory master') +
+    settingsCard('stockGroups','Stock groups','Organize inventory') +
+    settingsCard('units','Units','Nos, Kg, Ltr…') +
+    settingsCard('godowns','Godowns','Storage locations') +
+    settingsCard('tdsSections','TDS sections','Rates & thresholds') +
+    settingsCard('tcsSections','TCS sections','Rates & thresholds') +
+    '</div>';
+}
+function settingsCard(key,label,desc){ return '<div class="report-card" onclick="navigate(\'settings:'+key+'\')"><div class="rt">'+label+'</div><div class="rd">'+desc+'</div></div>'; }
+function renderSettingsSection(key){
+  const fns = {
+    connection: renderConnectionSettings, profile: renderProfileSettings, limits: renderLimitsSettings,
+    ledgers: function(){ renderMasterList('ledger'); }, groups: function(){ renderMasterList('group'); },
+    stockItems: function(){ renderMasterList('stockItem'); }, stockGroups: function(){ renderMasterList('stockGroup'); },
+    units: function(){ renderMasterList('unit'); }, godowns: function(){ renderMasterList('godown'); },
+    tdsSections: function(){ renderMasterList('tdsSection'); }, tcsSections: function(){ renderMasterList('tcsSection'); }
+  };
+  (fns[key] || function(){ document.getElementById('main').innerHTML = '<div class="empty-state">Not found.</div>'; })();
+}
+function renderConnectionSettings(){
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToSettings()">← Settings</span><h1 class="page-title">Connection</h1><div class="panel">' +
+    '<div class="field"><label>Web App URL</label><input type="text" id="s-url" value="'+escAttr(WEBAPP_URL)+'"></div>' +
+    '<div class="field"><label>Secret key</label><input type="text" id="s-token" value="'+escAttr(API_TOKEN)+'"></div>' +
+    '<button class="btn brass" onclick="updateConnection()">Save &amp; test</button> <button class="btn danger" onclick="disconnectApp()">Disconnect</button>' +
+    '<div id="s-connect-status" style="margin-top:8px;font-size:13px;"></div></div>';
+}
+async function updateConnection(){
+  const url = document.getElementById('s-url').value.trim();
+  const token = document.getElementById('s-token').value.trim();
+  const statusEl = document.getElementById('s-connect-status');
+  statusEl.textContent = 'Testing…'; statusEl.style.color='';
+  try{
+    const res = await rawApiCall(url, token, 'getBootstrapData', []);
+    if(res.ok){
+      localStorage.setItem('BAHI_URL', url); localStorage.setItem('BAHI_TOKEN', token);
+      WEBAPP_URL = url; API_TOKEN = token; APP = res.data;
+      statusEl.textContent = 'Connected.'; statusEl.style.color = 'var(--green)';
+      toast('Connection updated.');
+    } else { statusEl.textContent = res.error||'Failed.'; statusEl.style.color='var(--red)'; }
+  }catch(e){ statusEl.textContent = 'Network error.'; statusEl.style.color='var(--red)'; }
+}
+const SETTINGS_FIELDS = [
+  {key:'CompanyName', label:'Company name', type:'text'}, {key:'Address', label:'Address', type:'textarea'},
+  {key:'State', label:'State', type:'text'}, {key:'StateCode', label:'State code', type:'text'},
+  {key:'GSTIN', label:'GSTIN', type:'text'}, {key:'PAN', label:'PAN', type:'text'},
+  {key:'Email', label:'Email', type:'text'}, {key:'Phone', label:'Phone', type:'text'},
+  {key:'FYStart', label:'Financial year start', type:'date'}
+];
+function renderProfileSettings(){
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToSettings()">← Settings</span><h1 class="page-title">Company profile</h1><div class="panel"><form id="settings-form">' +
+    SETTINGS_FIELDS.map(function(f){ return renderField(f, APP.settings); }).join('') + '</form><button class="btn brass" onclick="saveSettingsForm()">Save</button></div>';
+}
+async function saveSettingsForm(){ APP.settings = await apiCall('saveSettings',[collectForm('settings-form', SETTINGS_FIELDS)]); refreshTopbar(); toast('Saved.'); }
+const LIMITS_FIELDS = [
+  {key:'CashPaymentLimit', label:'Cash payment limit (₹) — Section 40A(3)', type:'number'},
+  {key:'CashReceiptLimit', label:'Cash receipt limit (₹) — Section 269ST', type:'number'},
+  {key:'GSTRegistrationThreshold', label:'GST registration threshold (₹)', type:'number'},
+  {key:'EInvoiceGSTINThreshold', label:'Suggest GSTIN above (₹)', type:'number'}
+];
+function renderLimitsSettings(){
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToSettings()">← Settings</span><h1 class="page-title">Compliance limits</h1><p class="page-sub">These drive the warnings you see when saving a transaction.</p><div class="panel"><form id="limits-form">' +
+    LIMITS_FIELDS.map(function(f){ return renderField(f, APP.settings); }).join('') + '</form><button class="btn brass" onclick="saveLimitsForm()">Save</button></div>';
+}
+async function saveLimitsForm(){ APP.settings = await apiCall('saveSettings',[collectForm('limits-form', LIMITS_FIELDS)]); toast('Saved.'); }
+
+/* ---- generic master (schema-driven) CRUD, reused for Ledgers/Groups/Units/Godowns/Stock/TDS/TCS ---- */
+function optionsFor(source){
+  if(source==='groups') return APP.groups.map(function(g){ return g.Name; });
+  if(source==='units') return APP.units.map(function(u){ return u.Name; });
+  if(source==='godowns') return APP.godowns.map(function(g){ return g.Name; });
+  if(source==='stockGroups') return APP.stockGroups.map(function(s){ return s.Name; });
+  if(source==='gstRates') return APP.gstRates;
+  return [];
+}
+function renderField(f, record){
+  const raw = record[f.key];
+  const val = (raw!==undefined && raw!==null && raw!=='') ? raw : (f.default!==undefined?f.default:'');
+  if(f.type==='select'){
+    const opts = f.source ? optionsFor(f.source) : (f.options||[]);
+    let optHtml = '<option value="">—</option>';
+    opts.forEach(function(o){ optHtml += '<option value="'+escAttr(o)+'" '+(String(o)===String(val)?'selected':'')+'>'+escHtml(o)+'</option>'; });
+    return '<div class="field"><label>'+f.label+'</label><select name="'+f.key+'">'+optHtml+'</select></div>';
+  }
+  if(f.type==='checkbox'){
+    const checked = (val===true||val==='TRUE'||val==='true');
+    return '<div class="field checkbox"><input type="checkbox" name="'+f.key+'" '+(checked?'checked':'')+'><label style="margin:0;">'+f.label+'</label></div>';
+  }
+  if(f.type==='textarea'){ return '<div class="field"><label>'+f.label+'</label><textarea name="'+f.key+'">'+escHtml(val)+'</textarea></div>'; }
+  return '<div class="field"><label>'+f.label+'</label><input type="'+(f.type||'text')+'" name="'+f.key+'" value="'+escAttr(val)+'"></div>';
+}
+function collectForm(formId, fields){
+  const form = document.getElementById(formId);
+  const obj = {};
+  fields.forEach(function(f){
+    const el = form.elements[f.key]; if(!el) return;
+    if(f.type==='checkbox') obj[f.key]=el.checked;
+    else if(f.type==='number') obj[f.key]= el.value===''?0:Number(el.value);
+    else obj[f.key]=el.value;
+  });
+  return obj;
+}
+function fmtCell(v){ if(v===true) return 'Yes'; if(v===false||v===undefined||v===null) return ''; return escHtml(v); }
+const MASTER_SCHEMAS = {
+  group: { title:'Account group', dataKey:'groups', idField:'ID', saveFn:'saveGroup', delFn:'deleteGroup',
+    columns:[['Name','Group name'],['Parent','Under'],['Nature','Nature']],
+    fields:[ {key:'Name',label:'Group name',type:'text'}, {key:'Parent',label:'Under (optional)',type:'select',source:'groups'}, {key:'Nature',label:'Nature',type:'select',options:['Asset','Liability','Income','Expense']} ]},
+  ledger: { title:'Ledger', dataKey:'ledgers', idField:'ID', saveFn:'saveLedger', delFn:'deleteLedger',
+    columns:[['Name','Ledger name'],['Group','Under'],['OpeningBalance','Opening'],['OpeningType','Type']],
+    fields:[
+      {key:'Name',label:'Ledger name',type:'text'}, {key:'Group',label:'Under group',type:'select',source:'groups'},
+      {key:'OpeningBalance',label:'Opening balance',type:'number',default:0}, {key:'OpeningType',label:'Balance type',type:'select',options:['Dr','Cr'],default:'Dr'},
+      {key:'GSTIN',label:'GSTIN',type:'text'}, {key:'PAN',label:'PAN',type:'text'}, {key:'State',label:'State',type:'text'}, {key:'StateCode',label:'State code',type:'text'},
+      {key:'Address',label:'Address',type:'textarea'}, {key:'Phone',label:'Phone',type:'text'}, {key:'Email',label:'Email',type:'text'},
+      {key:'BankName',label:'Bank name',type:'text'}, {key:'BankAccNo',label:'Account no.',type:'text'}, {key:'IFSC',label:'IFSC',type:'text'}
+    ]},
+  unit: { title:'Unit', dataKey:'units', idField:'ID', saveFn:'saveUnit', delFn:'deleteUnit',
+    columns:[['Name','Unit name'],['Symbol','Symbol']], fields:[{key:'Name',label:'Unit name',type:'text'},{key:'Symbol',label:'Symbol',type:'text'}]},
+  godown: { title:'Godown', dataKey:'godowns', idField:'ID', saveFn:'saveGodown', delFn:'deleteGodown',
+    columns:[['Name','Godown name'],['Address','Address']], fields:[{key:'Name',label:'Godown name',type:'text'},{key:'Address',label:'Address',type:'textarea'}]},
+  stockGroup: { title:'Stock group', dataKey:'stockGroups', idField:'ID', saveFn:'saveStockGroup', delFn:'deleteStockGroup',
+    columns:[['Name','Group name'],['Parent','Under']], fields:[{key:'Name',label:'Group name',type:'text'},{key:'Parent',label:'Under (optional)',type:'select',source:'stockGroups'}]},
+  stockItem: { title:'Stock item', dataKey:'stockItems', idField:'ID', saveFn:'saveStockItem', delFn:'deleteStockItem',
+    columns:[['Name','Item name'],['StockGroup','Group'],['Unit','Unit'],['GSTRate','GST%'],['OpeningQty','Opening qty']],
+    fields:[
+      {key:'Name',label:'Item name',type:'text'}, {key:'StockGroup',label:'Stock group',type:'select',source:'stockGroups'},
+      {key:'Unit',label:'Unit',type:'select',source:'units'}, {key:'HSN',label:'HSN / SAC code',type:'text'},
+      {key:'GSTRate',label:'GST rate %',type:'select',source:'gstRates',default:18},
+      {key:'OpeningQty',label:'Opening quantity',type:'number',default:0}, {key:'OpeningRate',label:'Opening rate',type:'number',default:0},
+      {key:'Godown',label:'Default godown',type:'select',source:'godowns'}, {key:'ReorderLevel',label:'Reorder level',type:'number',default:0}
+    ]},
+  tdsSection: { title:'TDS section', dataKey:'tdsSections', idField:'Section', saveFn:'saveTDSSection', delFn:'deleteTDSSection',
+    columns:[['Section','Section'],['Description','Description'],['Rate','Rate %'],['Threshold','Threshold ₹']],
+    fields:[{key:'Section',label:'Section',type:'text'},{key:'Description',label:'Description',type:'text'},{key:'Rate',label:'Rate %',type:'number'},{key:'Threshold',label:'Annual threshold ₹',type:'number'}]},
+  tcsSection: { title:'TCS section', dataKey:'tcsSections', idField:'Section', saveFn:'saveTCSSection', delFn:'deleteTCSSection',
+    columns:[['Section','Section'],['Description','Description'],['Rate','Rate %'],['Threshold','Threshold ₹']],
+    fields:[{key:'Section',label:'Section',type:'text'},{key:'Description',label:'Description',type:'text'},{key:'Rate',label:'Rate %',type:'number'},{key:'Threshold',label:'Annual threshold ₹',type:'number'}]}
+};
+function renderMasterList(key){
+  const schema = MASTER_SCHEMAS[key];
+  const rows = APP[schema.dataKey]||[];
+  _rows = rows;
+  let body = '';
+  if(!rows.length){ body = '<tr><td colspan="'+(schema.columns.length+1)+'"><div class="empty-state">No records yet.</div></td></tr>'; }
+  else{
+    rows.forEach(function(r, idx){
+      body += '<tr><td>'+schema.columns.map(function(c){ return fmtCell(r[c[0]]); }).join('</td><td>')+'</td>' +
+        '<td style="text-align:right;white-space:nowrap;"><button class="icon-btn" onclick="openMasterForm(\''+key+'\','+idx+')">Edit</button> ' +
+        '<button class="icon-btn" onclick="removeMaster(\''+key+'\','+idx+')">Delete</button></td></tr>';
+    });
+  }
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToSettings()">← Settings</span>' +
+    '<h1 class="page-title">'+schema.title+'s</h1><p class="page-sub">'+rows.length+' record(s)</p>' +
+    '<div class="panel"><div class="panel-head"><h2>All '+schema.title.toLowerCase()+'s</h2>' +
+    '<button class="btn brass" onclick="openMasterForm(\''+key+'\')">+ New '+schema.title.toLowerCase()+'</button></div>' +
+    '<div class="table-wrap"><table class="data"><thead><tr>'+schema.columns.map(function(c){ return '<th>'+c[1]+'</th>'; }).join('')+'<th></th></tr></thead>' +
+    '<tbody>'+body+'</tbody></table></div></div>';
+}
+function openMasterForm(key, idx){
+  const schema = MASTER_SCHEMAS[key];
+  const record = idx!==undefined ? _rows[idx] : {};
+  const html = '<form id="master-form">'+schema.fields.map(function(f){ return renderField(f,record); }).join('')+'</form>';
+  showModal((idx!==undefined?'Edit ':'New ')+schema.title.toLowerCase(), html, async function(){
+    const obj = collectForm('master-form', schema.fields);
+    if(!obj[schema.fields[0].key]){ toast(schema.fields[0].label+' is required', true); return; }
+    if(idx!==undefined) obj[schema.idField] = record[schema.idField];
+    try{ APP[schema.dataKey] = await apiCall(schema.saveFn,[obj]); closeModal(); toast('Saved.'); renderMasterList(key); }catch(e){}
+  });
+}
+async function removeMaster(key, idx){
+  const schema = MASTER_SCHEMAS[key];
+  const record = _rows[idx];
+  if(!confirm('Delete "'+record[schema.fields[0].key]+'"?')) return;
+  APP[schema.dataKey] = await apiCall(schema.delFn,[record[schema.idField]]);
+  toast('Deleted.'); renderMasterList(key);
+}
+  </script>
+</body>
+</html>
