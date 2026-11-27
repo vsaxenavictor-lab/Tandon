@@ -256,7 +256,7 @@ async function apiCall(fn, args){
   catch(networkErr){ showLoading(false); toast('Network error — check your internet connection and the Web App URL in Settings.', true); throw networkErr; }
   showLoading(false);
   if(!res.ok){ toast(res.error || 'Something went wrong.', true); throw new Error(res.error || 'API error'); }
-  return res.data;
+  return normalizeDates(res.data);
 }
 
 /* ============================================================
@@ -312,7 +312,22 @@ function toast(msg, isError){
 function escHtml(s){ if(s===undefined||s===null) return ''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 function escAttr(s){ return escHtml(s).replace(/"/g,'&quot;'); }
 function jsStr(s){ return "'" + String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'") + "'"; }
-function todayStr(){ return new Date().toISOString().substring(0,10); }
+function localDateStr(d){ const p=function(n){ return String(n).padStart(2,'0'); }; return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); }
+function todayStr(){ return localDateStr(new Date()); }
+/* The Apps Script backend sends sheet dates as UTC timestamps (e.g. 2026-11-26T18:30:00.000Z for 27 Nov IST).
+   Convert them back to plain local dates (YYYY-MM-DD) as soon as they arrive, so every screen and edit form sees the right day. */
+function normalizeDates(x){
+  if(Array.isArray(x)){ x.forEach(normalizeDates); return x; }
+  if(x && typeof x==='object'){
+    Object.keys(x).forEach(function(k){
+      const v = x[k];
+      if(typeof v==='string' && /^(date|fystart)$/i.test(k) && /^\d{4}-\d{2}-\d{2}T/.test(v)){
+        const d = new Date(v); if(!isNaN(d.getTime())) x[k] = localDateStr(d);
+      } else if(v && typeof v==='object'){ normalizeDates(v); }
+    });
+  }
+  return x;
+}
 function monthStartStr(){ return todayStr().substring(0,8)+'01'; }
 function fyStartStr(){ const d=new Date(); const y = d.getMonth()>=3 ? d.getFullYear() : d.getFullYear()-1; return y+'-04-01'; }
 function round2(n){ return Math.round((Number(n)+Number.EPSILON)*100)/100; }
