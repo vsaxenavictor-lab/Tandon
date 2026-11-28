@@ -449,6 +449,7 @@ function setActiveNav(key){
   document.querySelectorAll('#nav-root .nav-item, #bottom-nav .bn-item').forEach(function(el){ el.classList.toggle('active', el.getAttribute('data-key')===key); });
 }
 function navigate(action){
+  if(action!=='report:dayBook') window._returnToReport = false;
   let navKey = action;
   if(action.indexOf('report:')===0) navKey='reports';
   else if(action.indexOf('settings:')===0) navKey='settings';
@@ -579,7 +580,7 @@ async function deleteVoucherFromModal(){
   if(!v || !confirm('Delete this transaction? This cannot be undone.')) return;
   await apiCall('deleteVoucher', [v.ID]);
   closeModal(); toast('Deleted.');
-  navigate(CURRENT_ACTION==='reports' ? 'reports' : 'home');
+  if(window._returnToReport) navigate('report:dayBook'); else navigate(CURRENT_ACTION==='reports' ? 'reports' : 'home');
 }
 async function editVoucherFromModal(){
   const v = window._modalVoucher;
@@ -869,14 +870,14 @@ async function saveQuickForm(){
     if(payload.items.length){ refreshes.push(apiCall('listStockItems').then(function(r){ APP.stockItems = r; })); }
     if(refreshes.length){ await Promise.all(refreshes); }
     if(res.complianceAlerts && res.complianceAlerts.length){ showComplianceAlerts(res.complianceAlerts, f.kind); }
-    else { renderQuickForm(f.kind); }
+    else { afterSave(function(){ renderQuickForm(f.kind); }); }
   }catch(e){}
 }
 function showComplianceAlerts(alerts, kind){
   const html = alerts.map(function(a){ return '<div class="alert-item '+a.severity+'">'+escHtml(a.message)+'</div>'; }).join('') +
     '<div style="font-size:11.5px;color:var(--ink-soft);margin-top:6px;">These are indicative reminders based on simple thresholds, not professional tax advice. They have been saved to your Compliance log.</div>';
   setModalHtml('⚠ Compliance reminder'+(alerts.length>1?'s':''), html, '<button class="btn secondary" onclick="window._onModalClose=null; closeModal(); navigate(\'compliance\');">View compliance log</button><button class="btn brass" onclick="closeModal()">Got it</button>');
-  window._onModalClose = function(){ renderQuickForm(kind); };
+  window._onModalClose = function(){ afterSave(function(){ renderQuickForm(kind); }); };
 }
 
 /* ============================================================
@@ -977,7 +978,7 @@ async function saveJournalForm(){
   try{
     const res = await apiCall('saveJournalEntry', [payload]);
     toast('Journal entry saved — ₹'+fmt2(res.totalAmount)+'.');
-    renderJournalForm();
+    afterSave(function(){ renderJournalForm(); });
   }catch(e){}
 }
 
@@ -1049,7 +1050,7 @@ async function saveContraForm(){
   try{
     const res = await apiCall('saveContraEntry', [payload]);
     toast((c.type==='deposit'?'Cash deposit':'Cash withdrawal')+' saved — ₹'+fmt2(res.totalAmount)+'.');
-    renderContraForm(c.type);
+    afterSave(function(){ renderContraForm(c.type); });
   }catch(e){}
 }
 
@@ -1168,13 +1169,22 @@ async function loadDayBook(){
   const from=dv('db-from'), to=dv('db-to');
   const rows = await apiCall('getDayBook',[from,to]);
   const badgeInfo = {Receipt:{cls:'green',label:'In'}, Payment:{cls:'red',label:'Out'}, Journal:{cls:'neutral',label:'Journal'}, Contra:{cls:'neutral',label:'Cash'}};
-  const body = rows.length ? rows.map(function(r){
+  _rows = rows;
+  const body = rows.length ? rows.map(function(r, idx){
     const b = badgeInfo[r.Kind] || {cls:'neutral', label:r.Kind};
-    return '<tr><td>'+fmtD(r.Date)+'</td><td><span class="badge '+b.cls+'">'+b.label+'</span></td><td class="mono">'+escHtml(r.Number)+'</td>' +
-      '<td>'+escHtml(r.Category)+'</td><td>'+escHtml(r.Party||'—')+'</td>' + amtCell(r.TotalAmount, r.Kind==='Receipt'?'cr':'') + '</tr>';
-  }).join('') : '<tr><td colspan="6"><div class="empty-state">No transactions in this period.</div></td></tr>';
-  document.getElementById('db-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Type</th><th>No.</th><th>Category</th><th>Who</th><th class="num">Amount</th></tr></thead><tbody>'+body+'</tbody></table></div>';
+    return '<tr style="cursor:pointer;" onclick="openDayBookTxn('+idx+')"><td>'+fmtD(r.Date)+'</td><td><span class="badge '+b.cls+'">'+b.label+'</span></td><td class="mono">'+escHtml(r.Number)+'</td>' +
+      '<td>'+escHtml(r.Category)+'</td><td>'+escHtml(r.Party||'—')+'</td>' + amtCell(r.TotalAmount, r.Kind==='Receipt'?'cr':'') + '<td><button type="button" class="icon-btn" onclick="event.stopPropagation(); editDayBookTxn('+idx+')">✏️ Edit</button></td></tr>';
+  }).join('') : '<tr><td colspan="7"><div class="empty-state">No transactions in this period.</div></td></tr>';
+  document.getElementById('db-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Type</th><th>No.</th><th>Category</th><th>Who</th><th class="num">Amount</th><th></th></tr></thead><tbody>'+body+'</tbody></table></div>';
 }
+function openDayBookTxn(idx){ window._returnToReport = true; viewVoucherByIndex(idx); }
+async function editDayBookTxn(idx){
+  window._returnToReport = true;
+  const v = await apiCall('getVoucher', [_rows[idx].ID]);
+  if(!v){ toast('Not found.', true); return; }
+  window._modalVoucher = v; editVoucherFromModal();
+}
+function afterSave(fallback){ if(window._returnToReport){ window._returnToReport = false; navigate('report:dayBook'); } else fallback(); }
 async function renderLedgerReport(){
   const opts = APP.ledgers.map(function(l){ return '<option value="'+escAttr(l.Name)+'">'+escHtml(l.Name)+'</option>'; }).join('');
   document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">Ledger statement</h1>' +
