@@ -182,7 +182,37 @@
     #bottom-nav .bn-item .bi{ font-size:18px; display:block; }
     #bottom-nav .bn-item.active{ color:#F3EEDD; }
     .grid-2,.grid-3{ grid-template-columns:1fr; }
-    .cta-row{ grid-template-columns:1fr; }
+    
+  }
+  .date-wrap{ position:relative; } .date-wrap .date-text{ padding-right:40px!important; }
+  .date-btn{ position:absolute; right:5px; top:50%; transform:translateY(-50%); width:30px; height:30px; display:flex; align-items:center; justify-content:center; font-size:17px; overflow:hidden; cursor:pointer; }
+  .field .date-native{ position:absolute!important; inset:0; width:100%!important; height:100%; opacity:0; padding:0!important; border:0!important; cursor:pointer; }
+  #modal{ padding:0; display:flex; flex-direction:column; }
+  .modal-head{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:14px 18px 8px; flex:0 0 auto; }
+  .modal-head h3{ margin:0!important; } .modal-body{ padding:4px 18px; overflow-y:auto; flex:1 1 auto; }
+  #modal .modal-actions{ margin:0; padding:10px 18px 14px; border-top:1px solid var(--rule); flex:0 0 auto; background:#fff; }
+  .modal-x{ border:1px solid var(--rule-strong); background:#fff; border-radius:50%; width:32px; height:32px; font-size:15px; cursor:pointer; color:var(--ink-soft); flex:0 0 auto; }
+  .modal-x:hover{ background:#EFEBDD; color:var(--ink); }
+  .form-head{ display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+  .form-head .page-title{ margin:0; } .form-head-btns{ display:flex; gap:8px; align-items:center; }
+  .acc-wrap{ position:relative; } .acc-wrap .cat-btn{ width:100%; height:100%; }
+  .edit-pip{ position:absolute; top:2px; right:2px; width:22px; height:22px; font-size:11px; display:flex; align-items:center; justify-content:center; background:#fff; border:1px solid var(--rule-strong); border-radius:50%; cursor:pointer; }
+  .txn-icon.contra{ background:#E4EDF5; } .txn-amt.contra{ color:#2B5F8A; }
+  .cta-row.small-row{ grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; }
+  @media (max-width: 860px){
+    #main{ padding:0 12px 80px; }
+    .form-head{ position:sticky; top:0; z-index:20; background:var(--paper); margin:0 -12px 10px; padding:10px 12px; border-bottom:1px solid var(--rule); }
+    .form-head .page-title{ font-size:18px; } .form-sub{ display:none; }
+    .panel{ padding:12px; margin-bottom:12px; } .field{ margin-bottom:9px; }
+    .grid-2.keep{ grid-template-columns:1fr 1fr; gap:0 8px; }
+    .field.big-amount input{ font-size:22px; padding:9px 10px; }
+    .category-grid{ grid-template-columns:repeat(4,1fr); gap:6px; }
+    .cat-btn{ padding:7px 2px; font-size:11px; } .cat-btn .ci{ font-size:17px; }
+    .cta-row{ grid-template-columns:1fr 1fr; gap:10px; } .cta{ padding:16px 8px; } .cta .big-icon{ font-size:26px; }
+    .more-toggle{ margin:2px 0 8px; }
+    #modal-overlay{ align-items:flex-end; padding:0; }
+    #modal{ width:100%; max-height:92vh; border-radius:14px 14px 0 0; }
+    table.journal-table td{ padding:4px 3px; } table.journal-table input[type=number]{ min-width:64px; padding:6px 4px; }
   }
 </style>
 </head>
@@ -328,6 +358,25 @@ function normalizeDates(x){
   }
   return x;
 }
+/* ---- dd-mm-yyyy dates: stored/sent as yyyy-mm-dd, shown and typed as dd-mm-yyyy ---- */
+function isoToDmy(s){ const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s||'')); return m ? m[3]+'-'+m[2]+'-'+m[1] : (s||''); }
+function fmtD(s){ return isoToDmy(s); }
+function dmyToIso(s){
+  const m=/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/.exec(String(s||'').trim()); if(!m) return '';
+  const d=+m[1], mo=+m[2], y=+m[3], dt=new Date(y,mo-1,d);
+  if(dt.getFullYear()!==y||dt.getMonth()!==mo-1||dt.getDate()!==d) return '';
+  return y+'-'+String(mo).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+}
+function maskDate(el){ const d=el.value.replace(/\D/g,'').substring(0,8); el.value = d.length>4 ? d.substring(0,2)+'-'+d.substring(2,4)+'-'+d.substring(4) : (d.length>2 ? d.substring(0,2)+'-'+d.substring(2) : d); }
+function applyDate(el, iso){ el.dataset.iso=iso; el.value=isoToDmy(iso); const n=el.parentNode.querySelector('.date-native'); if(n) n.value=iso; const cb=el.getAttribute('data-cb'); if(cb) new Function('iso',cb)(iso); }
+function onDateTyped(el){ const iso=dmyToIso(el.value); if(!iso){ toast('Enter the date as dd-mm-yyyy.', true); el.value=isoToDmy(el.dataset.iso); return; } applyDate(el, iso); }
+function onDateNative(nat){ const el=nat.closest('.date-wrap').querySelector('.date-text'); if(nat.value) applyDate(el, nat.value); }
+function dv(id){ const el=document.getElementById(id); return el ? (el.dataset.iso||'') : ''; }
+function dateField(id, iso, cb){
+  iso = iso ? String(iso).substring(0,10) : '';
+  return '<div class="date-wrap"><input type="text" class="date-text" inputmode="numeric" id="'+id+'" name="'+id+'" maxlength="10" placeholder="dd-mm-yyyy" autocomplete="off" value="'+isoToDmy(iso)+'" data-iso="'+escAttr(iso)+'"'+(cb?' data-cb="'+escAttr(cb)+'"':'')+' oninput="maskDate(this)" onchange="onDateTyped(this)">' +
+    '<span class="date-btn">📅<input type="date" class="date-native" value="'+escAttr(iso)+'" onchange="onDateNative(this)"></span></div>';
+}
 function monthStartStr(){ return todayStr().substring(0,8)+'01'; }
 function fyStartStr(){ const d=new Date(); const y = d.getMonth()>=3 ? d.getFullYear() : d.getFullYear()-1; return y+'-04-01'; }
 function round2(n){ return Math.round((Number(n)+Number.EPSILON)*100)/100; }
@@ -352,25 +401,27 @@ function numToWords(amount){
   if(hundred) str += three(hundred);
   return str.trim();
 }
-function showModal(title, bodyHtml, onSave, opts){
-  opts = opts || {};
-  document.getElementById('modal').innerHTML =
-    '<h3>'+escHtml(title)+'</h3>' + bodyHtml +
-    '<div class="modal-actions">' +
-      '<button class="btn secondary" onclick="closeModal()">'+(onSave?'Cancel':'Close')+'</button>' +
-      (onSave ? '<button class="btn brass" id="modal-save-btn">'+(opts.saveLabel||'Save')+'</button>' : '') +
-    '</div>';
-  if(onSave){ document.getElementById('modal-save-btn').onclick = function(){ Promise.resolve(onSave()).catch(function(e){ console.error(e); }); }; }
+function setModalHtml(title, bodyHtml, actionsHtml){
+  document.getElementById('modal').innerHTML = '<div class="modal-head"><h3>'+escHtml(title)+'</h3><button type="button" class="modal-x" aria-label="Close" title="Close" onclick="closeModal()">✕</button></div>' +
+    '<div class="modal-body">'+bodyHtml+'</div><div class="modal-actions">'+actionsHtml+'</div>';
   document.getElementById('modal-overlay').classList.add('show');
 }
-function closeModal(){ document.getElementById('modal-overlay').classList.remove('show'); }
+function showModal(title, bodyHtml, onSave, opts){
+  opts = opts || {};
+  setModalHtml(title, bodyHtml, '<button class="btn secondary" onclick="closeModal()">'+(onSave?'Cancel':'Close')+'</button>' + (onSave ? '<button class="btn brass" id="modal-save-btn">'+(opts.saveLabel||'Save')+'</button>' : ''));
+  if(onSave){ document.getElementById('modal-save-btn').onclick = function(){ Promise.resolve(onSave()).catch(function(e){ console.error(e); }); }; }
+}
+function closeModal(){ document.getElementById('modal-overlay').classList.remove('show'); const h = window._onModalClose; window._onModalClose = null; if(h) h(); }
+function formHead(title, resetJs, saveJs, editing){
+  return '<div class="form-head"><h1 class="page-title">'+title+'</h1><div class="form-head-btns"><button type="button" class="btn secondary small" onclick="'+resetJs+'">Reset</button><button type="button" class="btn brass" onclick="'+saveJs+'">'+(editing?'Save changes':'Save')+'</button></div></div>';
+}
 function refreshTopbar(){
   document.getElementById('topbar-company').textContent = APP.settings.CompanyName || 'My Company';
   const bits = [];
   if(APP.settings.GSTIN) bits.push('GSTIN '+APP.settings.GSTIN);
   if(APP.settings.State) bits.push(APP.settings.State);
   document.getElementById('topbar-meta').textContent = bits.join(' · ');
-  document.getElementById('topbar-date').textContent = new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
+  document.getElementById('topbar-date').textContent = isoToDmy(todayStr());
 }
 
 /* ============================================================
@@ -401,7 +452,7 @@ function navigate(action){
   let navKey = action;
   if(action.indexOf('report:')===0) navKey='reports';
   else if(action.indexOf('settings:')===0) navKey='settings';
-  else if(action==='moneyIn'||action==='moneyOut'||action==='journal') navKey='home';
+  else if(action==='moneyIn'||action==='moneyOut'||action==='journal'||action==='cashDeposit'||action==='cashWithdrawal') navKey='home';
   setActiveNav(navKey);
   closeModal();
   const main = document.getElementById('main');
@@ -414,6 +465,8 @@ function navigate(action){
     if(action==='moneyIn') return renderQuickForm('Receipt');
     if(action==='moneyOut') return renderQuickForm('Payment');
     if(action==='journal') return renderJournalForm();
+    if(action==='cashDeposit') return renderContraForm('deposit');
+    if(action==='cashWithdrawal') return renderContraForm('withdrawal');
     if(action.indexOf('report:')===0) return renderReport(action.substring(7));
     if(action.indexOf('settings:')===0) return renderSettingsSection(action.substring(9));
     main.innerHTML = '<div class="empty-state">Not found.</div>';
@@ -435,11 +488,12 @@ async function renderHome(){
   updateComplianceBadge(d.openComplianceAlerts);
   _rows = d.recent;
   main.innerHTML =
-    '<h1 class="page-title">Hello 👋</h1><p class="page-sub">'+escHtml(APP.settings.CompanyName||'')+' — '+new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})+'</p>' +
+    '<h1 class="page-title">Hello 👋</h1><p class="page-sub">'+escHtml(APP.settings.CompanyName||'')+' — '+isoToDmy(todayStr())+'</p>' +
     '<div class="cta-row">' +
       '<button type="button" class="cta in" onclick="navigate(\'moneyIn\')"><span class="big-icon">💰</span><span class="cta-label">Money In</span></button>' +
       '<button type="button" class="cta out" onclick="navigate(\'moneyOut\')"><span class="big-icon">💸</span><span class="cta-label">Money Out</span></button>' +
     '</div>' +
+    '<div class="cta-row small-row"><button type="button" class="btn secondary full" onclick="navigate(\'cashDeposit\')">🏧 Cash deposit</button><button type="button" class="btn secondary full" onclick="navigate(\'cashWithdrawal\')">💳 Cash withdrawal</button></div>' +
     '<div style="text-align:center;margin:-8px 0 18px;"><span class="journal-link" onclick="navigate(\'journal\')">⚖️ Something else — record a journal entry</span></div>' +
     (d.openComplianceAlerts>0 ? '<div class="alert-item high" style="cursor:pointer;" onclick="navigate(\'compliance\')">⚠ '+d.openComplianceAlerts+' compliance reminder'+(d.openComplianceAlerts>1?'s':'')+' need your attention — tap to view.</div>' : '') +
     '<div class="kpi-row">' +
@@ -468,6 +522,7 @@ async function renderHome(){
 function txnKindInfo(kind){
   if(kind==='Receipt') return {cls:'in', icon:'💰', sign:'+'};
   if(kind==='Payment') return {cls:'out', icon:'💸', sign:'-'};
+  if(kind==='Contra') return {cls:'contra', icon:'🏧', sign:''};
   return {cls:'journal', icon:'⚖️', sign:''};
 }
 function renderTxnList(rows){
@@ -477,7 +532,7 @@ function renderTxnList(rows){
     return '<div class="txn-row" onclick="viewVoucherByIndex('+idx+')">' +
       '<div class="txn-icon '+k.cls+'">'+k.icon+'</div>' +
       '<div class="txn-main"><div class="txn-title">'+escHtml(r.Category)+(r.Party?' — '+escHtml(r.Party):'')+'</div>' +
-      '<div class="txn-sub">'+r.Date+(r.PaymentLedger?' · '+escHtml(r.PaymentLedger):'')+'</div></div>' +
+      '<div class="txn-sub">'+fmtD(r.Date)+(r.PaymentLedger?' · '+escHtml(r.PaymentLedger):'')+'</div></div>' +
       '<div class="txn-amt '+k.cls+'">'+k.sign+'₹'+fmt2(r.TotalAmount)+'</div>' +
     '</div>';
   }).join('');
@@ -491,18 +546,21 @@ async function viewVoucherByIndex(idx){
   if(v.Kind === 'Journal'){
     html = '<div style="font-size:14px;line-height:1.75;">' +
       '<div><strong>Journal entry</strong> · '+escHtml(v.Number)+'</div>' +
-      '<div>Date: '+v.Date+'</div>' +
+      '<div>Date: '+fmtD(v.Date)+'</div>' +
       '<table class="data" style="margin-top:8px;"><thead><tr><th>Ledger</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>' +
       (v.ledgerEntries||[]).map(function(e){ return '<tr><td>'+escHtml(e.LedgerName)+'</td>'+amtCell(e.Debit)+amtCell(e.Credit)+'</tr>'; }).join('') +
       '</tbody></table>' +
       (v.Narration ? '<div style="margin-top:8px;">Note: '+escHtml(v.Narration)+'</div>' : '') +
       '<div style="margin-top:8px;font-size:22px;font-weight:600;font-family:var(--mono);">Total: ₹'+fmt2(v.TotalAmount)+'</div>' +
     '</div>';
+  } else if(v.Kind === 'Contra'){
+    html = '<div style="font-size:14px;line-height:1.75;"><div><strong>'+escHtml(v.Category)+'</strong> · '+escHtml(v.Number)+'</div><div>Date: '+fmtD(v.Date)+'</div><div>Bank: '+escHtml(v.PaymentLedger)+'</div>' +
+      (v.Narration ? '<div>Note: '+escHtml(v.Narration)+'</div>' : '') + '<div style="margin-top:8px;font-size:22px;font-weight:600;font-family:var(--mono);">Total: ₹'+fmt2(v.TotalAmount)+'</div></div>';
   } else {
     const isIn = v.Kind==='Receipt';
     html = '<div style="font-size:14px;line-height:1.75;">' +
       '<div><strong>'+(isIn?'Money In':'Money Out')+'</strong> · '+escHtml(v.Number)+'</div>' +
-      '<div>Date: '+v.Date+'</div><div>Category: '+escHtml(v.Category)+'</div>' +
+      '<div>Date: '+fmtD(v.Date)+'</div><div>Category: '+escHtml(v.Category)+'</div>' +
       (v.Party?'<div>Who: '+escHtml(v.Party)+'</div>':'') +
       '<div>Via: '+escHtml(v.PaymentLedger)+'</div>' +
       ((Number(v.CGST)||Number(v.SGST)||Number(v.IGST)) ? '<div>GST: ₹'+fmt2(Number(v.CGST)+Number(v.SGST)+Number(v.IGST))+' (on ₹'+fmt2(v.Assessable)+')</div>' : '') +
@@ -512,13 +570,9 @@ async function viewVoucherByIndex(idx){
       '<div style="margin-top:8px;font-size:22px;font-weight:600;font-family:var(--mono);">Total: ₹'+fmt2(v.TotalAmount)+'</div>' +
     '</div>';
   }
-  document.getElementById('modal').innerHTML = '<h3>Transaction detail</h3>'+html+
-    '<div class="modal-actions">' +
-    '<button class="btn danger" onclick="deleteVoucherFromModal()">Delete</button>' +
-    (v.Kind !== 'Journal' ? '<button class="btn secondary" onclick="printVoucherSlip(window._modalVoucher)">Print</button>' : '') +
-    '<button class="btn brass" onclick="editVoucherFromModal()">Edit</button>' +
-    '</div>';
-  document.getElementById('modal-overlay').classList.add('show');
+  setModalHtml('Transaction detail', html, '<button class="btn danger" onclick="deleteVoucherFromModal()">Delete</button>' +
+    ((v.Kind==='Receipt'||v.Kind==='Payment') ? '<button class="btn secondary" onclick="printVoucherSlip(window._modalVoucher)">Print</button>' : '') +
+    '<button class="btn brass" onclick="editVoucherFromModal()">Edit</button>');
 }
 async function deleteVoucherFromModal(){
   const v = window._modalVoucher;
@@ -531,7 +585,7 @@ async function editVoucherFromModal(){
   const v = window._modalVoucher;
   closeModal();
   setActiveNav('home');
-  if(v.Kind === 'Journal'){ renderJournalForm(v); } else { renderQuickForm(v.Kind, v); }
+  if(v.Kind === 'Journal'){ renderJournalForm(v); } else if(v.Kind === 'Contra'){ renderContraForm(v.Category==='Cash Withdrawal'?'withdrawal':'deposit', v); } else { renderQuickForm(v.Kind, v); }
 }
 function printVoucherSlip(v){
   const s = APP.settings;
@@ -547,7 +601,7 @@ function printVoucherSlip(v){
     '<div class="muted">GSTIN: '+escHtml(s.GSTIN||'—')+'</div>' +
     '<table>' +
     '<tr><td>'+(isIn?'Receipt':'Payment')+' No.</td><td style="text-align:right;">'+escHtml(v.Number)+'</td></tr>' +
-    '<tr><td>Date</td><td style="text-align:right;">'+escHtml((v.Date+'').substring(0,10))+'</td></tr>' +
+    '<tr><td>Date</td><td style="text-align:right;">'+fmtD(v.Date)+'</td></tr>' +
     '<tr><td>'+(isIn?'Received from':'Paid to')+'</td><td style="text-align:right;">'+escHtml(v.Party||'—')+'</td></tr>' +
     '<tr><td>For</td><td style="text-align:right;">'+escHtml(v.Category)+'</td></tr>' +
     '<tr><td>Via</td><td style="text-align:right;">'+escHtml(v.PaymentLedger)+'</td></tr>' +
@@ -603,13 +657,13 @@ function drawQuickForm(){
   const paymentLedgers = APP.ledgers.filter(function(l){ return l.Group==='Cash-in-Hand'||l.Group==='Bank Accounts'; });
   const selectedCatDef = catList.filter(function(c){ return c.key===f.categoryKey; })[0];
 
-  let html = '<h1 class="page-title">'+(isIn?'💰 Money In':'💸 Money Out')+'</h1>' +
-    '<p class="page-sub">'+(f.id?'Editing '+escHtml(f.number):'Quick and simple — no accounting knowledge needed')+'</p>' +
+  let html = formHead(isIn?'💰 Money In':'💸 Money Out', "renderQuickForm('"+f.kind+"')", 'saveQuickForm()', f.id) +
+    '<p class="page-sub form-sub">'+(f.id?'Editing '+escHtml(f.number):'Quick and simple — no accounting knowledge needed')+'</p>' +
     '<div class="panel">';
 
-  html += '<div class="grid-2">' +
+  html += '<div class="grid-2 keep">' +
     '<div class="field big-amount"><label>Amount (₹)</label><input type="number" step="any" id="f-amount" value="'+f.amount+'" placeholder="0.00" oninput="onAmountInput(this.value)"></div>' +
-    '<div class="field"><label>Date</label><input type="date" id="f-date" value="'+f.date+'" onchange="formState.date=this.value"></div>' +
+    '<div class="field"><label>Date</label>'+dateField('f-date',f.date,'formState.date=iso')+'</div>' +
   '</div>';
 
   html += '<div class="field"><label>What\'s this for?</label><div class="category-grid">' +
@@ -624,22 +678,13 @@ function drawQuickForm(){
     '<datalist id="party-list">'+APP.partyNames.map(function(p){ return '<option value="'+escAttr(p)+'">'; }).join('')+'</datalist>' +
   '</div>';
 
-  html += '<div class="field"><label>'+(isIn?'Received via':'Paid via')+'</label><div class="category-grid">' +
-    paymentLedgers.map(function(l){
-      const icon = l.Group==='Cash-in-Hand' ? '💵' : '🏦';
-      return '<button type="button" class="cat-btn'+(f.paymentLedger===l.Name?' selected':'')+'" onclick="pickPaymentLedger('+jsStr(l.Name)+')"><span class="ci">'+icon+'</span>'+escHtml(l.Name)+'</button>';
-    }).join('') +
-    '<button type="button" class="cat-btn more" onclick="openPaymentLedgerPicker()"><span class="ci">⋯</span>More</button>' +
-  '</div></div>';
+  html += '<div class="field"><label>'+(isIn?'Received via':'Paid via')+'</label>'+accountButtonsHtml(f.paymentLedger,'pickPaymentLedger',true,'openPaymentLedgerPicker')+'</div>';
 
   html += '<span class="more-toggle" onclick="toggleMoreDetail()">'+(f.moreOpen?'▲ Hide':'▼ Add')+' GST, items, or tax deduction (optional)</span>';
   html += '<div class="more-detail'+(f.moreOpen?' open':'')+'" id="more-detail">' + renderMoreDetail(f, selectedCatDef) + '</div>';
 
   html += '<div class="rule"></div>' + computeAndShowPreviewHtml(f);
-  html += '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:14px;">' +
-    '<button class="btn secondary" onclick="renderQuickForm(\''+f.kind+'\')">Reset</button>' +
-    '<button class="btn brass" onclick="saveQuickForm()">'+(f.id?'Save changes':'Save')+'</button>' +
-  '</div></div>';
+  html += '</div>';
 
   html += '<div class="panel"><div class="panel-head"><h2>Recent '+(isIn?'money in':'money out')+'</h2></div><div id="recent-kind-list"></div></div>';
   document.getElementById('main').innerHTML = html;
@@ -660,7 +705,7 @@ function renderMoreDetail(f, catDef){
         '<div class="field"><label>GST rate %</label><select id="f-gst-rate" onchange="formState.gstRate=Number(this.value); drawQuickForm();">' +
           APP.gstRates.map(function(r){ return '<option value="'+r+'" '+(Number(f.gstRate)===Number(r)?'selected':'')+'>'+r+'%</option>'; }).join('') +
         '</select></div>' +
-        '<div class="field"><label>Interstate transaction?</label><select id="f-interstate" onchange="onToggle(\'interState\', this.value===\'yes\')">' +
+        '<div class="field"><label>Interstate?</label><select id="f-interstate" onchange="onToggle(\'interState\', this.value===\'yes\')">' +
           '<option value="no" '+(!f.interState?'selected':'')+'>No — same state</option>' +
           '<option value="yes" '+(f.interState?'selected':'')+'>Yes — different state</option>' +
         '</select></div>' +
@@ -830,13 +875,8 @@ async function saveQuickForm(){
 function showComplianceAlerts(alerts, kind){
   const html = alerts.map(function(a){ return '<div class="alert-item '+a.severity+'">'+escHtml(a.message)+'</div>'; }).join('') +
     '<div style="font-size:11.5px;color:var(--ink-soft);margin-top:6px;">These are indicative reminders based on simple thresholds, not professional tax advice. They have been saved to your Compliance log.</div>';
-  document.getElementById('modal').innerHTML = '<h3>⚠ Compliance reminder'+(alerts.length>1?'s':'')+'</h3>'+html+
-    '<div class="modal-actions">' +
-    '<button class="btn secondary" onclick="closeModal(); navigate(\'compliance\');">View compliance log</button>' +
-    '<button class="btn brass" id="modal-save-btn">Got it</button>' +
-    '</div>';
-  document.getElementById('modal-save-btn').onclick = function(){ closeModal(); renderQuickForm(kind); };
-  document.getElementById('modal-overlay').classList.add('show');
+  setModalHtml('⚠ Compliance reminder'+(alerts.length>1?'s':''), html, '<button class="btn secondary" onclick="window._onModalClose=null; closeModal(); navigate(\'compliance\');">View compliance log</button><button class="btn brass" onclick="closeModal()">Got it</button>');
+  window._onModalClose = function(){ renderQuickForm(kind); };
 }
 
 /* ============================================================
@@ -875,10 +915,10 @@ function drawJournalForm(){
   }).join('');
 
   document.getElementById('main').innerHTML =
-    '<h1 class="page-title">⚖️ Journal entry</h1>' +
-    '<p class="page-sub">For adjustments that don\'t involve money moving in or out — like depreciation, write-offs, or correcting an earlier entry. If money actually changed hands, use Money In or Money Out instead.</p>' +
+    formHead('⚖️ Journal entry','renderJournalForm()','saveJournalForm()',j.id) +
+    '<p class="page-sub form-sub">For adjustments that don\'t involve money moving in or out — like depreciation, write-offs, or correcting an earlier entry. If money actually changed hands, use Money In or Money Out instead.</p>' +
     '<div class="panel">' +
-    '<div class="field" style="max-width:220px;"><label>Date</label><input type="date" value="'+j.date+'" onchange="journalState.date=this.value"></div>' +
+    '<div class="field" style="max-width:220px;"><label>Date</label>'+dateField('j-date',j.date,'journalState.date=iso')+'</div>' +
     '<div class="table-wrap"><table class="data journal-table"><thead><tr><th>Ledger</th><th class="num">Debit</th><th class="num">Credit</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>' +
     '<div style="display:flex;gap:10px;margin:10px 0 16px;flex-wrap:wrap;">' +
     '<button type="button" class="btn secondary small" onclick="addJournalLine()">+ Add another line</button>' +
@@ -890,10 +930,7 @@ function drawJournalForm(){
     '<span class="balance-indicator '+(balanced?'ok':'bad')+'">'+(balanced?'Balanced ✓':'Not balanced')+'</span>' +
     '</div>' +
     '<div class="field"><label>What\'s this for?</label><textarea id="j-narration" placeholder="e.g. Depreciation for Q1, writing off an old advance…" onchange="journalState.narration=this.value">'+escHtml(j.narration)+'</textarea></div>' +
-    '<div style="display:flex;justify-content:flex-end;gap:10px;">' +
-    '<button class="btn secondary" onclick="renderJournalForm()">Reset</button>' +
-    '<button class="btn brass" onclick="saveJournalForm()">'+(j.id?'Save changes':'Save entry')+'</button>' +
-    '</div></div>' +
+    '</div>' +
     '<div class="panel"><div class="panel-head"><h2>Recent journal entries</h2></div><div id="recent-journal-list"></div></div>';
 }
 function onJournalLineChange(idx, field, value){
@@ -941,6 +978,78 @@ async function saveJournalForm(){
     const res = await apiCall('saveJournalEntry', [payload]);
     toast('Journal entry saved — ₹'+fmt2(res.totalAmount)+'.');
     renderJournalForm();
+  }catch(e){}
+}
+
+/* ============================================================
+   BANK ICONS (two editable banks) + CASH DEPOSIT / WITHDRAWAL
+   ============================================================ */
+let contraState = null;
+function bankLedgers(){ return APP.ledgers.filter(function(l){ return l.Group==='Bank Accounts'; }); }
+function accountButtonsHtml(sel, pickFn, withCash, moreFn){
+  const cash = withCash ? APP.ledgers.filter(function(l){ return l.Group==='Cash-in-Hand'; }).slice(0,1) : [];
+  function btn(l, icon, editable){
+    return '<div class="acc-wrap"><button type="button" class="cat-btn'+(sel===l.Name?' selected':'')+'" onclick="'+pickFn+'('+jsStr(l.Name)+')"><span class="ci">'+icon+'</span>'+escHtml(l.Name)+'</button>' +
+      (editable ? '<span class="edit-pip" title="Rename bank" onclick="editBankName('+jsStr(l.ID)+')">✏️</span>' : '') + '</div>';
+  }
+  return '<div class="category-grid">' + cash.map(function(l){ return btn(l,'💵',false); }).join('') + bankLedgers().slice(0,2).map(function(l){ return btn(l,'🏦',true); }).join('') +
+    (moreFn ? '<button type="button" class="cat-btn more" onclick="'+moreFn+'()"><span class="ci">⋯</span>More</button>' : '') + '</div>';
+}
+function redrawAccountForm(){
+  if(document.getElementById('c-amount')) drawContraForm(); else if(document.getElementById('f-amount')){ drawQuickForm(); loadRecentForKind(formState.kind); }
+}
+function editBankName(id){
+  const l = APP.ledgers.filter(function(x){ return String(x.ID)===String(id); })[0]; if(!l) return;
+  showModal('Rename bank', '<div class="field"><label>Bank name</label><input type="text" id="bk-name" value="'+escAttr(l.Name)+'"></div>', async function(){
+    const name = document.getElementById('bk-name').value.trim();
+    if(!name){ toast('Enter a bank name.', true); return; }
+    if(name===l.Name){ closeModal(); return; }
+    try{
+      APP.ledgers = await apiCall('saveLedger', [{ ID:l.ID, Name:name, BankName:name }]);
+      if(formState && formState.paymentLedger===l.Name) formState.paymentLedger = name;
+      if(contraState && contraState.bank===l.Name) contraState.bank = name;
+      closeModal(); toast('Bank renamed.'); redrawAccountForm();
+    }catch(e){}
+  });
+}
+function renderContraForm(type, v){
+  setActiveNav('home');
+  const b = bankLedgers()[0];
+  contraState = v ? { id:v.ID, number:v.Number, type:type, date:(v.Date+'').substring(0,10), amount:Number(v.TotalAmount), bank:v.PaymentLedger, narration:v.Narration||'' }
+                  : { id:null, number:null, type:type, date:todayStr(), amount:'', bank:b?b.Name:'', narration:'' };
+  drawContraForm();
+}
+function setContraType(t){ contraState.type = t; drawContraForm(); }
+function pickContraBank(name){ contraState.bank = name; drawContraForm(); }
+function openContraBankPicker(){ openLedgerPicker({ title:'Choose a bank', ledgers:bankLedgers(), defaultNewGroup:'Bank Accounts', onSelect:pickContraBank }); }
+function drawContraForm(){
+  const c = contraState, dep = c.type==='deposit';
+  document.getElementById('main').innerHTML = formHead('🏧 Cash deposit / withdrawal', "renderContraForm('"+c.type+"')", 'saveContraForm()', c.id) +
+    '<div class="panel"><div class="category-grid" style="grid-template-columns:1fr 1fr;margin-bottom:10px;">' +
+    '<button type="button" class="cat-btn'+(dep?' selected':'')+'" onclick="setContraType(\'deposit\')"><span class="ci">🏧</span>Cash deposit<br><small>Cash → Bank</small></button>' +
+    '<button type="button" class="cat-btn'+(!dep?' selected':'')+'" onclick="setContraType(\'withdrawal\')"><span class="ci">💳</span>Cash withdrawal<br><small>Bank → Cash</small></button></div>' +
+    '<div class="grid-2 keep"><div class="field big-amount"><label>Amount (₹)</label><input type="number" step="any" id="c-amount" value="'+c.amount+'" placeholder="0.00" oninput="contraState.amount=this.value===\'\'?\'\':Number(this.value)"></div>' +
+    '<div class="field"><label>Date</label>'+dateField('c-date',c.date,'contraState.date=iso')+'</div></div>' +
+    '<div class="field"><label>'+(dep?'Deposited into':'Withdrawn from')+'</label>'+accountButtonsHtml(c.bank,'pickContraBank',false,'openContraBankPicker')+'</div>' +
+    '<div class="field"><label>Notes (optional)</label><textarea id="c-narr" rows="2" onchange="contraState.narration=this.value">'+escHtml(c.narration)+'</textarea></div></div>' +
+    '<div class="panel"><div class="panel-head"><h2>Recent cash deposits &amp; withdrawals</h2></div><div id="recent-contra-list"></div></div>';
+  loadRecentContra();
+}
+async function loadRecentContra(){
+  const rows = await apiCall('listVouchers', ['Contra', null, null]);
+  _rows = rows.slice(0,15);
+  const el = document.getElementById('recent-contra-list'); if(el) el.innerHTML = renderTxnList(_rows);
+}
+async function saveContraForm(){
+  const c = contraState;
+  if(!c.amount || Number(c.amount)<=0){ toast('Enter an amount.', true); return; }
+  if(!c.bank){ toast('Choose a bank account.', true); return; }
+  const payload = { date:c.date, type:c.type, amount:Number(c.amount), bank:c.bank, narration:c.narration };
+  if(c.id){ payload.id = c.id; payload.number = c.number; }
+  try{
+    const res = await apiCall('saveContraEntry', [payload]);
+    toast((c.type==='deposit'?'Cash deposit':'Cash withdrawal')+' saved — ₹'+fmt2(res.totalAmount)+'.');
+    renderContraForm(c.type);
   }catch(e){}
 }
 
@@ -1045,8 +1154,8 @@ function renderReport(key){
   (fns[key] || function(){ document.getElementById('main').innerHTML = '<div class="empty-state">Report not found.</div>'; })();
 }
 function dateRangeToolbar(fromId,toId,fromDefault,toDefault,onGo){
-  return '<div class="toolbar"><div class="field"><label>From</label><input type="date" id="'+fromId+'" value="'+fromDefault+'"></div>' +
-    '<div class="field"><label>To</label><input type="date" id="'+toId+'" value="'+toDefault+'"></div>' +
+  return '<div class="toolbar"><div class="field"><label>From</label>'+dateField(fromId,fromDefault)+'</div>' +
+    '<div class="field"><label>To</label>'+dateField(toId,toDefault)+'</div>' +
     '<button class="btn brass" onclick="'+onGo+'">Generate</button>' +
     '<button class="btn secondary" onclick="window.print()">Print</button></div>';
 }
@@ -1056,12 +1165,12 @@ async function renderDayBook(){
   loadDayBook();
 }
 async function loadDayBook(){
-  const from=document.getElementById('db-from').value, to=document.getElementById('db-to').value;
+  const from=dv('db-from'), to=dv('db-to');
   const rows = await apiCall('getDayBook',[from,to]);
-  const badgeInfo = {Receipt:{cls:'green',label:'In'}, Payment:{cls:'red',label:'Out'}, Journal:{cls:'neutral',label:'Journal'}};
+  const badgeInfo = {Receipt:{cls:'green',label:'In'}, Payment:{cls:'red',label:'Out'}, Journal:{cls:'neutral',label:'Journal'}, Contra:{cls:'neutral',label:'Cash'}};
   const body = rows.length ? rows.map(function(r){
     const b = badgeInfo[r.Kind] || {cls:'neutral', label:r.Kind};
-    return '<tr><td>'+r.Date+'</td><td><span class="badge '+b.cls+'">'+b.label+'</span></td><td class="mono">'+escHtml(r.Number)+'</td>' +
+    return '<tr><td>'+fmtD(r.Date)+'</td><td><span class="badge '+b.cls+'">'+b.label+'</span></td><td class="mono">'+escHtml(r.Number)+'</td>' +
       '<td>'+escHtml(r.Category)+'</td><td>'+escHtml(r.Party||'—')+'</td>' + amtCell(r.TotalAmount, r.Kind==='Receipt'?'cr':'') + '</tr>';
   }).join('') : '<tr><td colspan="6"><div class="empty-state">No transactions in this period.</div></td></tr>';
   document.getElementById('db-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Type</th><th>No.</th><th>Category</th><th>Who</th><th class="num">Amount</th></tr></thead><tbody>'+body+'</tbody></table></div>';
@@ -1070,18 +1179,18 @@ async function renderLedgerReport(){
   const opts = APP.ledgers.map(function(l){ return '<option value="'+escAttr(l.Name)+'">'+escHtml(l.Name)+'</option>'; }).join('');
   document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">Ledger statement</h1>' +
     '<div class="toolbar"><div class="field"><label>Ledger</label><select id="lg-name">'+opts+'</select></div>' +
-    '<div class="field"><label>From</label><input type="date" id="lg-from" value="'+fyStartStr()+'"></div>' +
-    '<div class="field"><label>To</label><input type="date" id="lg-to" value="'+todayStr()+'"></div>' +
+    '<div class="field"><label>From</label>'+dateField('lg-from',fyStartStr())+'</div>' +
+    '<div class="field"><label>To</label>'+dateField('lg-to',todayStr())+'</div>' +
     '<button class="btn brass" onclick="loadLedgerReport()">Generate</button><button class="btn secondary" onclick="window.print()">Print</button></div>' +
     '<div class="panel" id="lg-holder"></div>';
   loadLedgerReport();
 }
 async function loadLedgerReport(){
-  const name=document.getElementById('lg-name').value, from=document.getElementById('lg-from').value, to=document.getElementById('lg-to').value;
+  const name=document.getElementById('lg-name').value, from=dv('lg-from'), to=dv('lg-to');
   const stmt = await apiCall('getLedgerStatement',[name,from,to]);
   if(!stmt){ document.getElementById('lg-holder').innerHTML='<div class="empty-state">Not found.</div>'; return; }
-  let body = '<tr><td>'+from+'</td><td colspan="2"><em>Opening balance</em></td>'+amtCell(stmt.opening)+'</tr>';
-  stmt.entries.forEach(function(e){ body += '<tr><td>'+e.date+'</td><td>'+escHtml(e.voucherType)+' '+escHtml(e.voucherNumber)+'</td><td>'+escHtml(e.narration||'')+'</td>'+(e.debit?amtCell(e.debit):amtCell(-e.credit,'cr'))+'</tr>'; });
+  let body = '<tr><td>'+fmtD(from)+'</td><td colspan="2"><em>Opening balance</em></td>'+amtCell(stmt.opening)+'</tr>';
+  stmt.entries.forEach(function(e){ body += '<tr><td>'+fmtD(e.date)+'</td><td>'+escHtml(e.voucherType)+' '+escHtml(e.voucherNumber)+'</td><td>'+escHtml(e.narration||'')+'</td>'+(e.debit?amtCell(e.debit):amtCell(-e.credit,'cr'))+'</tr>'; });
   document.getElementById('lg-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Voucher</th><th>Narration</th><th class="num">Amount</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="3">Closing balance</td>'+amtCell(stmt.closing)+'</tr></tfoot></table></div>';
 }
 async function renderCashBankReport(name){
@@ -1090,10 +1199,10 @@ async function renderCashBankReport(name){
   loadCashBankReport(name);
 }
 async function loadCashBankReport(name){
-  const from=document.getElementById('cb-from').value, to=document.getElementById('cb-to').value;
+  const from=dv('cb-from'), to=dv('cb-to');
   const stmt = await apiCall('getCashBankBook',[name,from,to]);
-  let body = '<tr><td>'+from+'</td><td colspan="2"><em>Opening balance</em></td>'+amtCell(stmt.opening)+'</tr>';
-  stmt.entries.forEach(function(e){ body += '<tr><td>'+e.date+'</td><td>'+escHtml(e.voucherType)+' '+escHtml(e.voucherNumber)+'</td><td>'+escHtml(e.narration||'')+'</td>'+(e.debit?amtCell(e.debit):amtCell(-e.credit,'cr'))+'</tr>'; });
+  let body = '<tr><td>'+fmtD(from)+'</td><td colspan="2"><em>Opening balance</em></td>'+amtCell(stmt.opening)+'</tr>';
+  stmt.entries.forEach(function(e){ body += '<tr><td>'+fmtD(e.date)+'</td><td>'+escHtml(e.voucherType)+' '+escHtml(e.voucherNumber)+'</td><td>'+escHtml(e.narration||'')+'</td>'+(e.debit?amtCell(e.debit):amtCell(-e.credit,'cr'))+'</tr>'; });
   document.getElementById('cb-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Voucher</th><th>Narration</th><th class="num">Amount</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="3">Closing balance</td>'+amtCell(stmt.closing)+'</tr></tfoot></table></div>';
 }
 function renderBankBookPicker(){
@@ -1105,13 +1214,13 @@ function renderBankBookPicker(){
 }
 async function renderTrialBalance(){
   document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">Trial balance</h1>' +
-    '<div class="toolbar"><div class="field"><label>As on</label><input type="date" id="tb-date" value="'+todayStr()+'"></div>' +
+    '<div class="toolbar"><div class="field"><label>As on</label>'+dateField('tb-date',todayStr())+'</div>' +
     '<button class="btn brass" onclick="loadTrialBalance()">Generate</button><button class="btn secondary" onclick="window.print()">Print</button></div>' +
     '<div class="panel" id="tb-holder"></div>';
   loadTrialBalance();
 }
 async function loadTrialBalance(){
-  const date=document.getElementById('tb-date').value;
+  const date=dv('tb-date');
   const tb = await apiCall('getTrialBalance',[date]);
   const body = tb.rows.map(function(r){ return '<tr><td>'+escHtml(r.ledger)+'</td><td>'+escHtml(r.group)+'</td>'+amtCell(r.debit)+amtCell(r.credit)+'</tr>'; }).join('');
   document.getElementById('tb-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Ledger</th><th>Group</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="2">Total</td>'+amtCell(tb.totalDebit)+amtCell(tb.totalCredit)+'</tr></tfoot></table></div>';
@@ -1122,7 +1231,7 @@ async function renderPnL(){
   loadPnL();
 }
 async function loadPnL(){
-  const from=document.getElementById('pl-from').value, to=document.getElementById('pl-to').value;
+  const from=dv('pl-from'), to=dv('pl-to');
   const p = await apiCall('getProfitAndLoss',[from,to]);
   const inc = p.income.map(function(r){ return '<tr><td>'+escHtml(r.ledger)+'</td>'+amtCell(r.amount)+'</tr>'; }).join('');
   const exp = p.expense.map(function(r){ return '<tr><td>'+escHtml(r.ledger)+'</td>'+amtCell(r.amount)+'</tr>'; }).join('');
@@ -1133,13 +1242,13 @@ async function loadPnL(){
 }
 async function renderBalanceSheet(){
   document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">Balance sheet</h1>' +
-    '<div class="toolbar"><div class="field"><label>As on</label><input type="date" id="bs-date" value="'+todayStr()+'"></div>' +
+    '<div class="toolbar"><div class="field"><label>As on</label>'+dateField('bs-date',todayStr())+'</div>' +
     '<button class="btn brass" onclick="loadBalanceSheet()">Generate</button><button class="btn secondary" onclick="window.print()">Print</button></div>' +
     '<div class="panel" id="bs-holder"></div>';
   loadBalanceSheet();
 }
 async function loadBalanceSheet(){
-  const date=document.getElementById('bs-date').value;
+  const date=dv('bs-date');
   const bs = await apiCall('getBalanceSheet',[date]);
   const liab = bs.liabilities.map(function(r){ return '<tr><td>'+escHtml(r.ledger)+'</td>'+amtCell(r.amount)+'</tr>'; }).join('');
   const ass = bs.assets.map(function(r){ return '<tr><td>'+escHtml(r.ledger)+'</td>'+amtCell(r.amount)+'</tr>'; }).join('');
@@ -1162,17 +1271,17 @@ function renderStockItemLedgerPicker(){
   const opts = APP.stockItems.map(function(i){ return '<option value="'+escAttr(i.Name)+'">'+escHtml(i.Name)+'</option>'; }).join('');
   document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">Stock item ledger</h1>' +
     '<div class="toolbar"><div class="field"><label>Item</label><select id="sil-item">'+(opts||'<option value="">—</option>')+'</select></div>' +
-    '<div class="field"><label>From</label><input type="date" id="sil-from" value="'+fyStartStr()+'"></div>' +
-    '<div class="field"><label>To</label><input type="date" id="sil-to" value="'+todayStr()+'"></div>' +
+    '<div class="field"><label>From</label>'+dateField('sil-from',fyStartStr())+'</div>' +
+    '<div class="field"><label>To</label>'+dateField('sil-to',todayStr())+'</div>' +
     '<button class="btn brass" onclick="loadStockItemLedger()">Generate</button></div>' +
     '<div class="panel" id="sil-holder"></div>';
   if(opts) loadStockItemLedger(); else document.getElementById('sil-holder').innerHTML='<div class="empty-state">No stock items yet.</div>';
 }
 async function loadStockItemLedger(){
-  const item=document.getElementById('sil-item').value, from=document.getElementById('sil-from').value, to=document.getElementById('sil-to').value;
+  const item=document.getElementById('sil-item').value, from=dv('sil-from'), to=dv('sil-to');
   const data = await apiCall('getStockItemLedger',[item,from,to]);
-  let body = '<tr><td>'+from+'</td><td colspan="3"><em>Opening</em></td><td class="num mono">'+fmtQty(data.opening)+'</td></tr>';
-  data.entries.forEach(function(e){ body += '<tr><td>'+e.date+'</td><td>'+escHtml(e.voucherType)+'</td><td class="num mono">'+fmtQty(e.inQty)+'</td><td class="num mono">'+fmtQty(e.outQty)+'</td><td class="num mono">'+fmtQty(e.balance)+'</td></tr>'; });
+  let body = '<tr><td>'+fmtD(from)+'</td><td colspan="3"><em>Opening</em></td><td class="num mono">'+fmtQty(data.opening)+'</td></tr>';
+  data.entries.forEach(function(e){ body += '<tr><td>'+fmtD(e.date)+'</td><td>'+escHtml(e.voucherType)+'</td><td class="num mono">'+fmtQty(e.inQty)+'</td><td class="num mono">'+fmtQty(e.outQty)+'</td><td class="num mono">'+fmtQty(e.balance)+'</td></tr>'; });
   document.getElementById('sil-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Voucher</th><th class="num">In</th><th class="num">Out</th><th class="num">Balance</th></tr></thead><tbody>'+body+'</tbody></table></div>';
 }
 async function renderGSTR1(){
@@ -1181,7 +1290,7 @@ async function renderGSTR1(){
   loadGSTR1();
 }
 async function loadGSTR1(){
-  const from=document.getElementById('g1-from').value, to=document.getElementById('g1-to').value;
+  const from=dv('g1-from'), to=dv('g1-to');
   const d = await apiCall('getGSTR1Summary',[from,to]);
   const rateRows = d.rateWise.map(function(r){ return '<tr><td>'+r.rate+'%</td>'+amtCell(r.taxable)+amtCell(r.cgst)+amtCell(r.sgst)+amtCell(r.igst)+'</tr>'; }).join('');
   document.getElementById('g1-holder').innerHTML =
@@ -1198,7 +1307,7 @@ async function renderGSTR3B(){
   loadGSTR3B();
 }
 async function loadGSTR3B(){
-  const from=document.getElementById('g3-from').value, to=document.getElementById('g3-to').value;
+  const from=dv('g3-from'), to=dv('g3-to');
   const d = await apiCall('getGSTR3BSummary',[from,to]);
   document.getElementById('g3-holder').innerHTML =
     '<div class="grid-2">' +
@@ -1218,9 +1327,9 @@ async function renderTDSReport(){
   loadTDSReport();
 }
 async function loadTDSReport(){
-  const from=document.getElementById('td-from').value, to=document.getElementById('td-to').value;
+  const from=dv('td-from'), to=dv('td-to');
   const d = await apiCall('getTDSReport',[from,to]);
-  const body = d.rows.length ? d.rows.map(function(r){ return '<tr><td>'+r.date+'</td><td class="mono">'+escHtml(r.voucherNumber)+'</td><td>'+escHtml(r.party||'—')+'</td><td>'+escHtml(r.category||'')+'</td><td>'+escHtml(r.section||'')+'</td>'+amtCell(r.amount)+'</tr>'; }).join('') : '<tr><td colspan="6"><div class="empty-state">No TDS deducted in this period.</div></td></tr>';
+  const body = d.rows.length ? d.rows.map(function(r){ return '<tr><td>'+fmtD(r.date)+'</td><td class="mono">'+escHtml(r.voucherNumber)+'</td><td>'+escHtml(r.party||'—')+'</td><td>'+escHtml(r.category||'')+'</td><td>'+escHtml(r.section||'')+'</td>'+amtCell(r.amount)+'</tr>'; }).join('') : '<tr><td colspan="6"><div class="empty-state">No TDS deducted in this period.</div></td></tr>';
   document.getElementById('td-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Voucher</th><th>Party</th><th>Category</th><th>Section</th><th class="num">TDS</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="5">Total</td>'+amtCell(d.total)+'</tr></tfoot></table></div>';
 }
 async function renderTCSReport(){
@@ -1229,9 +1338,9 @@ async function renderTCSReport(){
   loadTCSReport();
 }
 async function loadTCSReport(){
-  const from=document.getElementById('tc-from').value, to=document.getElementById('tc-to').value;
+  const from=dv('tc-from'), to=dv('tc-to');
   const d = await apiCall('getTCSReport',[from,to]);
-  const body = d.rows.length ? d.rows.map(function(r){ return '<tr><td>'+r.date+'</td><td class="mono">'+escHtml(r.voucherNumber)+'</td><td>'+escHtml(r.party||'—')+'</td><td>'+escHtml(r.section||'')+'</td>'+amtCell(r.amount)+'</tr>'; }).join('') : '<tr><td colspan="5"><div class="empty-state">No TCS collected in this period.</div></td></tr>';
+  const body = d.rows.length ? d.rows.map(function(r){ return '<tr><td>'+fmtD(r.date)+'</td><td class="mono">'+escHtml(r.voucherNumber)+'</td><td>'+escHtml(r.party||'—')+'</td><td>'+escHtml(r.section||'')+'</td>'+amtCell(r.amount)+'</tr>'; }).join('') : '<tr><td colspan="5"><div class="empty-state">No TCS collected in this period.</div></td></tr>';
   document.getElementById('tc-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Voucher</th><th>Party</th><th>Section</th><th class="num">TCS</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="4">Total</td>'+amtCell(d.total)+'</tr></tfoot></table></div>';
 }
 
@@ -1254,7 +1363,7 @@ async function loadComplianceTab(status){
   holder.innerHTML = rows.map(function(r){
     const sevClass = r.Severity==='high'?'red':(r.Severity==='medium'?'amber':'neutral');
     return '<div class="alert-item '+r.Severity+'">' +
-      '<div style="display:flex;justify-content:space-between;gap:10px;"><span class="badge '+sevClass+'">'+r.Severity+'</span><span style="font-size:11.5px;color:var(--ink-soft);">'+r.Date+' · '+escHtml(r.VoucherNumber)+'</span></div>' +
+      '<div style="display:flex;justify-content:space-between;gap:10px;"><span class="badge '+sevClass+'">'+r.Severity+'</span><span style="font-size:11.5px;color:var(--ink-soft);">'+fmtD(r.Date)+' · '+escHtml(r.VoucherNumber)+'</span></div>' +
       '<div style="margin:6px 0;">'+escHtml(r.Message)+'</div>' +
       '<div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:11.5px;color:var(--ink-soft);">Status: '+r.Status+'</span>' +
       (r.Status==='Open' ? '<button class="btn secondary small" onclick="markComplianceReviewed(\''+r.ID+'\')">Mark reviewed</button>' : '') + '</div></div>';
@@ -1363,6 +1472,7 @@ function renderField(f, record){
     const checked = (val===true||val==='TRUE'||val==='true');
     return '<div class="field checkbox"><input type="checkbox" name="'+f.key+'" '+(checked?'checked':'')+'><label style="margin:0;">'+f.label+'</label></div>';
   }
+  if(f.type==='date'){ return '<div class="field"><label>'+f.label+'</label>'+dateField(f.key, String(val))+'</div>'; }
   if(f.type==='textarea'){ return '<div class="field"><label>'+f.label+'</label><textarea name="'+f.key+'">'+escHtml(val)+'</textarea></div>'; }
   return '<div class="field"><label>'+f.label+'</label><input type="'+(f.type||'text')+'" name="'+f.key+'" value="'+escAttr(val)+'"></div>';
 }
@@ -1372,6 +1482,7 @@ function collectForm(formId, fields){
   fields.forEach(function(f){
     const el = form.elements[f.key]; if(!el) return;
     if(f.type==='checkbox') obj[f.key]=el.checked;
+    else if(f.type==='date') obj[f.key]=el.dataset.iso||'';
     else if(f.type==='number') obj[f.key]= el.value===''?0:Number(el.value);
     else obj[f.key]=el.value;
   });
@@ -1450,7 +1561,8 @@ async function removeMaster(key, idx){
   if(!confirm('Delete "'+record[schema.fields[0].key]+'"?')) return;
   APP[schema.dataKey] = await apiCall(schema.delFn,[record[schema.idField]]);
   toast('Deleted.'); renderMasterList(key);
-}
+}document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeModal(); });
+document.getElementById('modal-overlay').addEventListener('click', function(e){ if(e.target===this) closeModal(); });
   </script>
 </body>
 </html>
