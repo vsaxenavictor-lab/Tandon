@@ -214,6 +214,14 @@
     #modal{ width:100%; max-height:92vh; border-radius:14px 14px 0 0; }
     table.journal-table td{ padding:4px 3px; } table.journal-table input[type=number]{ min-width:64px; padding:6px 4px; }
   }
+  .filter-bar{ display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; margin-bottom:12px; padding-bottom:12px; border-bottom:1px dashed var(--rule); }
+  .filter-bar label{ display:flex; flex-direction:column; gap:3px; font-size:11px; color:var(--ink-soft); flex:1 1 120px; max-width:200px; }
+  .filter-bar label.f-search{ flex:2 1 180px; max-width:300px; }
+  .filter-bar input[type=text],.filter-bar input[type=number],.filter-bar select{ width:100%; height:34px; padding:6px 8px; font-size:13px; border:1px solid var(--rule-strong); border-radius:var(--radius); background:#fff; color:var(--ink); font-family:var(--sans); }
+  .filter-count{ font-size:11.5px; color:var(--ink-soft); align-self:center; }
+  .filter-note{ display:none; font-size:12px; margin-bottom:8px; }
+  .filter-none{ display:none; }
+  @media print{ .filter-bar,.back-link,.toolbar button{ display:none!important; } .filter-note.on{ display:block; } #app,#main{ height:auto!important; overflow:visible!important; } #sidebar,#bottom-nav{ display:none!important; } }
 </style>
 </head>
 <body>
@@ -481,6 +489,154 @@ function updateComplianceBadge(count){
 }
 
 /* ============================================================
+   FILTERS — one filter bar shared by every report and list
+   ============================================================ */
+const FILTERS = {};   // remembered per screen until the page is reloaded
+const FILTER_CFG = {};
+function cellText(el, i){ const c = el.cells && el.cells[i]; return c ? c.textContent.trim() : ''; }
+function numOf(t){ return Math.abs(Number(String(t).replace(/[^0-9.\-]/g,'')) || 0); }
+function byCell(i){ return function(el){ return cellText(el, i); }; }
+function byData(n){ return function(el){ return el.getAttribute('data-'+n) || ''; }; }
+
+/* cfg: root, items (CSS selector inside root), selects [{label,get}], amount (get), amountLabel, date (get, returns iso), limit, onApply(shown, active) */
+function setupFilters(key, cfg){
+  const root = cfg.root; if(!root) return;
+  const st = FILTERS[key] = FILTERS[key] || { q:'', sel:{}, min:'', max:'', from:'', to:'' };
+  cfg.els = Array.prototype.slice.call(root.querySelectorAll(cfg.items));
+  FILTER_CFG[key] = cfg;
+  const k = jsStr(key);
+  const on = function(field){ return escAttr('setFilter('+k+','+jsStr(field)+',this.value)'); };
+  let h = '<label class="f-search">Search<input type="text" data-f="q" placeholder="Type to filter…" value="'+escAttr(st.q)+'" oninput="'+on('q')+'"></label>';
+  (cfg.selects||[]).forEach(function(s, i){
+    const values = Array.from(new Set(cfg.els.map(s.get).filter(function(v){ return v!==''; }))).sort(function(a,b){ return a.localeCompare(b, undefined, {numeric:true}); });
+    if(values.indexOf(st.sel[i])===-1) delete st.sel[i];
+    h += '<label>'+s.label+'<select data-f="s'+i+'" onchange="'+on('s'+i)+'"><option value="">All</option>' +
+      values.map(function(v){ return '<option value="'+escAttr(v)+'"'+(st.sel[i]===v?' selected':'')+'>'+escHtml(v)+'</option>'; }).join('') + '</select></label>';
+  });
+  if(cfg.date){
+    ['from','to'].forEach(function(d){
+      h += '<label>'+(d==='from'?'From date':'To date')+dateField('f-'+key+'-'+d, st[d], 'setFilter('+k+','+jsStr(d)+',iso)')+'</label>';
+    });
+  }
+  if(cfg.amount){
+    const what = cfg.amountLabel || 'amount';
+    h += '<label>Min '+what+'<input type="number" data-f="min" value="'+escAttr(st.min)+'" oninput="'+on('min')+'"></label>' +
+         '<label>Max '+what+'<input type="number" data-f="max" value="'+escAttr(st.max)+'" oninput="'+on('max')+'"></label>';
+  }
+  h += '<button type="button" class="btn secondary small" onclick="'+escAttr('clearFilters('+k+')')+'">Clear filters</button><span class="filter-count"></span>';
+  const bar = document.createElement('div'); bar.className = 'filter-bar'; bar.innerHTML = h;
+  const note = document.createElement('div'); note.className = 'filter-note';
+  const none = document.createElement('div'); none.className = 'empty-state filter-none'; none.textContent = 'Nothing matches these filters.';
+  root.insertBefore(note, root.firstChild); root.insertBefore(bar, note); root.appendChild(none);
+  cfg.bar = bar; cfg.note = note; cfg.none = none;
+  applyFilters(key);
+}
+function setFilter(key, field, value){
+  const st = FILTERS[key];
+  if(field.charAt(0)==='s') st.sel[field.substring(1)] = value; else st[field] = value;
+  applyFilters(key);
+}
+function clearFilters(key){
+  const cfg = FILTER_CFG[key];
+  FILTERS[key] = { q:'', sel:{}, min:'', max:'', from:'', to:'' };
+  cfg.bar.querySelectorAll('input,select').forEach(function(el){ el.value=''; if(el.classList.contains('date-text')) el.dataset.iso=''; });
+  applyFilters(key);
+}
+function applyFilters(key){
+  const cfg = FILTER_CFG[key], st = FILTERS[key];
+  const q = st.q.trim().toLowerCase();
+  const selects = cfg.selects || [];
+  const used = [];
+  if(q) used.push('search "'+st.q.trim()+'"');
+  selects.forEach(function(s, i){ if(st.sel[i]) used.push(s.label+': '+st.sel[i]); });
+  if(cfg.date && st.from) used.push('from '+isoToDmy(st.from));
+  if(cfg.date && st.to) used.push('to '+isoToDmy(st.to));
+  if(cfg.amount && st.min!=='') used.push('min '+st.min);
+  if(cfg.amount && st.max!=='') used.push('max '+st.max);
+  const shown = []; let matched = 0;
+  cfg.els.forEach(function(el){
+    const text = el.cells ? Array.from(el.cells).filter(function(c){ return !c.querySelector('button'); }).map(function(c){ return c.textContent; }).join(' ') : el.textContent;
+    let ok = !q || text.toLowerCase().indexOf(q)!==-1;
+    selects.forEach(function(s, i){ if(ok && st.sel[i] && s.get(el)!==st.sel[i]) ok = false; });
+    if(ok && cfg.date){ const d = cfg.date(el); if((st.from && d < st.from) || (st.to && d > st.to)) ok = false; }
+    if(ok && cfg.amount){ const n = numOf(cfg.amount(el)); if((st.min!=='' && n < Number(st.min)) || (st.max!=='' && n > Number(st.max))) ok = false; }
+    if(ok) matched++;
+    const visible = ok && (!cfg.limit || shown.length < cfg.limit);
+    el.style.display = visible ? '' : 'none';
+    if(visible) shown.push(el);
+  });
+  const active = used.length > 0;
+  cfg.bar.querySelector('.filter-count').textContent = (active || cfg.limit) ? 'Showing '+shown.length+' of '+(active ? matched+' matching' : cfg.els.length) : cfg.els.length+' record(s)';
+  cfg.none.style.display = (active && !matched) ? 'block' : 'none';
+  cfg.note.textContent = active ? 'Filtered by '+used.join(', ') : '';
+  cfg.note.classList.toggle('on', active);
+  if(cfg.onApply) cfg.onApply(shown, active);
+}
+/* Recalculates a table footer from the visible rows while filters are on; restores it when they are off. */
+function filteredFoot(table, shown, active, cols, label){
+  const tr = table && table.tFoot && table.tFoot.rows[0]; if(!tr) return;
+  if(tr._orig===undefined) tr._orig = tr.innerHTML;
+  tr.innerHTML = tr._orig;
+  if(!active) return;
+  const rows = shown.filter(function(r){ return r.closest('table')===table; });
+  tr.cells[0].textContent = label || 'Filtered total';
+  const offset = tr.cells[0].colSpan - 1;
+  cols.forEach(function(c){
+    const sum = rows.reduce(function(t, r){ const raw = r.getAttribute('data-v'+c); return t + (raw!==null ? Number(raw) : numOf(cellText(r, c))); }, 0);
+    tr.cells[c-offset].textContent = fmt2(sum);
+  });
+}
+/* Money-in/out, journal, cash and home recent lists */
+function filterTxnList(key, el, limit){
+  if(!el || !_rows.length) return;
+  const label = {Receipt:'Money in', Payment:'Money out', Journal:'Journal', Contra:'Cash deposit / withdrawal'};
+  const rowOf = function(node){ return _rows[Number(node.getAttribute('data-idx'))]; };
+  const selects = [
+    {label:'Category', get:function(n){ return String(rowOf(n).Category||''); }},
+    {label:'Who', get:function(n){ return String(rowOf(n).Party||''); }},
+    {label:'Account', get:function(n){ return String(rowOf(n).PaymentLedger||''); }}
+  ];
+  if(key==='recent-home') selects.unshift({label:'Type', get:function(n){ return label[rowOf(n).Kind] || rowOf(n).Kind; }});
+  setupFilters(key, { root:el, items:'.txn-row', selects:selects, limit:limit,
+    date:function(n){ return String(rowOf(n).Date||'').substring(0,10); },
+    amount:function(n){ return String(rowOf(n).TotalAmount); } });
+}
+/* Cash/bank book and ledger statement: opening and closing balances stay as they are */
+function filterStatement(key, holderId){
+  const holder = document.getElementById(holderId);
+  const sums = document.createElement('div'); sums.style.cssText = 'font-size:12.5px;margin-top:8px;';
+  setupFilters(key, { root:holder, items:'tbody tr.f-row',
+    selects:[{label:'Voucher type', get:byData('type')}, {label:'Dr / Cr', get:byData('side')}],
+    amount:byCell(3),
+    onApply:function(shown, active){
+      let dr = 0, cr = 0;
+      shown.forEach(function(r){ const n = numOf(cellText(r,3)); if(r.getAttribute('data-side')==='Credit') cr += n; else dr += n; });
+      sums.textContent = active ? 'Filtered entries — debit ₹'+fmt2(dr)+', credit ₹'+fmt2(cr)+'. Opening and closing balances include all entries.' : '';
+    } });
+  holder.appendChild(sums);
+}
+function statementRow(e){
+  return '<tr class="f-row" data-type="'+escAttr(e.voucherType)+'" data-side="'+(e.debit?'Debit':'Credit')+'"><td>'+fmtD(e.date)+'</td><td>'+escHtml(e.voucherType)+' '+escHtml(e.voucherNumber)+'</td><td>'+escHtml(e.narration||'')+'</td>'+(e.debit?amtCell(e.debit):amtCell(-e.credit,'cr'))+'</tr>';
+}
+/* P&L and balance sheet: two side-by-side tables sharing one filter bar */
+function filterTwoSided(key, holderId, note){
+  const holder = document.getElementById(holderId);
+  const info = document.createElement('div'); info.style.cssText = 'font-size:12px;color:var(--ink-soft);margin-top:8px;';
+  setupFilters(key, { root:holder, items:'tbody tr.f-row', selects:[{label:'Group', get:byData('group')}], amount:byCell(1),
+    onApply:function(shown, active){
+      holder.querySelectorAll('table.data').forEach(function(t){ filteredFoot(t, shown, active, [1]); });
+      info.textContent = active ? note : '';
+    } });
+  holder.appendChild(info);
+}
+function sideRow(r){ return '<tr class="f-row" data-group="'+escAttr(r.group||'')+'" data-v1="'+(Number(r.amount)||0)+'"><td>'+escHtml(r.ledger)+'</td>'+amtCell(r.amount)+'</tr>'; }
+function filterMenu(key){
+  const menu = document.querySelector('#main .report-menu'); if(!menu) return;
+  const wrap = document.createElement('div'); menu.parentNode.insertBefore(wrap, menu); wrap.appendChild(menu);
+  setupFilters(key, { root:wrap, items:'.report-card' });
+}
+
+/* ============================================================
    HOME
    ============================================================ */
 async function renderHome(){
@@ -508,6 +664,7 @@ async function renderHome(){
     '<div class="panel"><div class="panel-head"><h2>In vs out — last 6 months</h2></div><canvas id="trend-chart" height="90"></canvas></div>' +
     '<div class="panel"><div class="panel-head"><h2>Recent activity</h2><button class="btn secondary small" onclick="navigate(\'reports\')">See all</button></div>' +
     '<div id="recent-list">'+renderTxnList(_rows)+'</div></div>';
+  filterTxnList('recent-home', document.getElementById('recent-list'));
 
   const ctx = document.getElementById('trend-chart').getContext('2d');
   if(window._dashChart) window._dashChart.destroy();
@@ -530,7 +687,7 @@ function renderTxnList(rows){
   if(!rows.length) return '<div class="empty-state">No transactions yet. Tap Money In or Money Out to add your first one.</div>';
   return rows.map(function(r, idx){
     const k = txnKindInfo(r.Kind);
-    return '<div class="txn-row" onclick="viewVoucherByIndex('+idx+')">' +
+    return '<div class="txn-row" data-idx="'+idx+'" onclick="viewVoucherByIndex('+idx+')">' +
       '<div class="txn-icon '+k.cls+'">'+k.icon+'</div>' +
       '<div class="txn-main"><div class="txn-title">'+escHtml(r.Category)+(r.Party?' — '+escHtml(r.Party):'')+'</div>' +
       '<div class="txn-sub">'+fmtD(r.Date)+(r.PaymentLedger?' · '+escHtml(r.PaymentLedger):'')+'</div></div>' +
@@ -835,9 +992,8 @@ function computeAndShowPreviewHtml(f){ return '<div id="preview-holder">'+comput
 
 async function loadRecentForKind(kind){
   const rows = await apiCall('listVouchers', [kind, null, null]);
-  _rows = rows.slice(0,15);
   const el = document.getElementById('recent-kind-list');
-  if(el) el.innerHTML = renderTxnList(_rows);
+  if(el){ _rows = rows; el.innerHTML = renderTxnList(_rows); filterTxnList('recent-'+kind, el, 15); }
 }
 
 async function saveQuickForm(){
@@ -962,9 +1118,8 @@ function openJournalLinePicker(idx){
 }
 async function loadRecentJournal(){
   const rows = await apiCall('listVouchers', ['Journal', null, null]);
-  _rows = rows.slice(0,15);
   const el = document.getElementById('recent-journal-list');
-  if(el) el.innerHTML = renderTxnList(_rows);
+  if(el){ _rows = rows; el.innerHTML = renderTxnList(_rows); filterTxnList('recent-journal', el, 15); }
 }
 async function saveJournalForm(){
   const j = journalState;
@@ -1038,8 +1193,8 @@ function drawContraForm(){
 }
 async function loadRecentContra(){
   const rows = await apiCall('listVouchers', ['Contra', null, null]);
-  _rows = rows.slice(0,15);
-  const el = document.getElementById('recent-contra-list'); if(el) el.innerHTML = renderTxnList(_rows);
+  const el = document.getElementById('recent-contra-list');
+  if(el){ _rows = rows; el.innerHTML = renderTxnList(_rows); filterTxnList('recent-contra', el, 15); }
 }
 async function saveContraForm(){
   const c = contraState;
@@ -1144,6 +1299,7 @@ const REPORT_LIST = [
 function renderReportsMenu(){
   document.getElementById('main').innerHTML = '<h1 class="page-title">Reports</h1><p class="page-sub">Tap a report to open it.</p>' +
     '<div class="report-menu">' + REPORT_LIST.map(function(r){ return '<div class="report-card" onclick="navigate(\'report:'+r.key+'\')"><div class="rt">'+r.label+'</div><div class="rd">'+r.desc+'</div></div>'; }).join('') + '</div>';
+  filterMenu('menu-reports');
 }
 function renderReport(key){
   const fns = {
@@ -1172,10 +1328,14 @@ async function loadDayBook(){
   _rows = rows;
   const body = rows.length ? rows.map(function(r, idx){
     const b = badgeInfo[r.Kind] || {cls:'neutral', label:r.Kind};
-    return '<tr style="cursor:pointer;" onclick="openDayBookTxn('+idx+')"><td>'+fmtD(r.Date)+'</td><td><span class="badge '+b.cls+'">'+b.label+'</span></td><td class="mono">'+escHtml(r.Number)+'</td>' +
+    return '<tr class="f-row" data-v5="'+(Number(r.TotalAmount)||0)+'" data-acct="'+escAttr(r.PaymentLedger||'')+'" style="cursor:pointer;" onclick="openDayBookTxn('+idx+')"><td>'+fmtD(r.Date)+'</td><td><span class="badge '+b.cls+'">'+b.label+'</span></td><td class="mono">'+escHtml(r.Number)+'</td>' +
       '<td>'+escHtml(r.Category)+'</td><td>'+escHtml(r.Party||'—')+'</td>' + amtCell(r.TotalAmount, r.Kind==='Receipt'?'cr':'') + '<td><button type="button" class="icon-btn" onclick="event.stopPropagation(); editDayBookTxn('+idx+')">✏️ Edit</button></td></tr>';
   }).join('') : '<tr><td colspan="7"><div class="empty-state">No transactions in this period.</div></td></tr>';
-  document.getElementById('db-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Type</th><th>No.</th><th>Category</th><th>Who</th><th class="num">Amount</th><th></th></tr></thead><tbody>'+body+'</tbody></table></div>';
+  document.getElementById('db-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Type</th><th>No.</th><th>Category</th><th>Who</th><th class="num">Amount</th><th></th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="5">Total</td>'+amtCell(rows.reduce(function(t,r){ return t+(Number(r.TotalAmount)||0); },0))+'<td></td></tr></tfoot></table></div>';
+  const holder = document.getElementById('db-holder');
+  setupFilters('daybook', { root:holder, items:'tbody tr.f-row', amount:byCell(5),
+    selects:[{label:'Type', get:byCell(1)}, {label:'Category', get:byCell(3)}, {label:'Who', get:function(el){ const v=cellText(el,4); return v==='—'?'':v; }}, {label:'Account', get:byData('acct')}],
+    onApply:function(shown, active){ filteredFoot(holder.querySelector('table'), shown, active, [5]); } });
 }
 function openDayBookTxn(idx){ window._returnToReport = true; viewVoucherByIndex(idx); }
 async function editDayBookTxn(idx){
@@ -1200,8 +1360,9 @@ async function loadLedgerReport(){
   const stmt = await apiCall('getLedgerStatement',[name,from,to]);
   if(!stmt){ document.getElementById('lg-holder').innerHTML='<div class="empty-state">Not found.</div>'; return; }
   let body = '<tr><td>'+fmtD(from)+'</td><td colspan="2"><em>Opening balance</em></td>'+amtCell(stmt.opening)+'</tr>';
-  stmt.entries.forEach(function(e){ body += '<tr><td>'+fmtD(e.date)+'</td><td>'+escHtml(e.voucherType)+' '+escHtml(e.voucherNumber)+'</td><td>'+escHtml(e.narration||'')+'</td>'+(e.debit?amtCell(e.debit):amtCell(-e.credit,'cr'))+'</tr>'; });
+  stmt.entries.forEach(function(e){ body += statementRow(e); });
   document.getElementById('lg-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Voucher</th><th>Narration</th><th class="num">Amount</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="3">Closing balance</td>'+amtCell(stmt.closing)+'</tr></tfoot></table></div>';
+  filterStatement('ledger-'+name, 'lg-holder');
 }
 async function renderCashBankReport(name){
   document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">'+escHtml(name)+' book</h1>' +
@@ -1212,8 +1373,9 @@ async function loadCashBankReport(name){
   const from=dv('cb-from'), to=dv('cb-to');
   const stmt = await apiCall('getCashBankBook',[name,from,to]);
   let body = '<tr><td>'+fmtD(from)+'</td><td colspan="2"><em>Opening balance</em></td>'+amtCell(stmt.opening)+'</tr>';
-  stmt.entries.forEach(function(e){ body += '<tr><td>'+fmtD(e.date)+'</td><td>'+escHtml(e.voucherType)+' '+escHtml(e.voucherNumber)+'</td><td>'+escHtml(e.narration||'')+'</td>'+(e.debit?amtCell(e.debit):amtCell(-e.credit,'cr'))+'</tr>'; });
+  stmt.entries.forEach(function(e){ body += statementRow(e); });
   document.getElementById('cb-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Voucher</th><th>Narration</th><th class="num">Amount</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="3">Closing balance</td>'+amtCell(stmt.closing)+'</tr></tfoot></table></div>';
+  filterStatement('book-'+name, 'cb-holder');
 }
 function renderBankBookPicker(){
   const bankLedgers = APP.ledgers.filter(function(l){ return l.Group==='Bank Accounts'; });
@@ -1221,6 +1383,7 @@ function renderBankBookPicker(){
     '<div class="panel"><div class="grid-3">' + (bankLedgers.length ? bankLedgers.map(function(l){
       return '<div class="kpi" style="cursor:pointer;" onclick="renderCashBankReport('+jsStr(l.Name)+')"><div class="label">'+escHtml(l.Name)+'</div><div class="value" style="font-size:14px;">Open →</div></div>';
     }).join('') : '<div class="empty-state">No bank accounts yet — add one from a Money In/Out form.</div>') + '</div></div>';
+  if(bankLedgers.length) setupFilters('bankpicker', { root:document.querySelector('#main .panel'), items:'.kpi' });
 }
 async function renderTrialBalance(){
   document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">Trial balance</h1>' +
@@ -1232,8 +1395,13 @@ async function renderTrialBalance(){
 async function loadTrialBalance(){
   const date=dv('tb-date');
   const tb = await apiCall('getTrialBalance',[date]);
-  const body = tb.rows.map(function(r){ return '<tr><td>'+escHtml(r.ledger)+'</td><td>'+escHtml(r.group)+'</td>'+amtCell(r.debit)+amtCell(r.credit)+'</tr>'; }).join('');
+  const body = tb.rows.map(function(r){ return '<tr class="f-row" data-v2="'+(Number(r.debit)||0)+'" data-v3="'+(Number(r.credit)||0)+'"><td>'+escHtml(r.ledger)+'</td><td>'+escHtml(r.group)+'</td>'+amtCell(r.debit)+amtCell(r.credit)+'</tr>'; }).join('');
   document.getElementById('tb-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Ledger</th><th>Group</th><th class="num">Debit</th><th class="num">Credit</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="2">Total</td>'+amtCell(tb.totalDebit)+amtCell(tb.totalCredit)+'</tr></tfoot></table></div>';
+  const holder = document.getElementById('tb-holder');
+  setupFilters('trial', { root:holder, items:'tbody tr.f-row',
+    selects:[{label:'Group', get:byCell(1)}, {label:'Balance', get:function(el){ return Number(el.getAttribute('data-v3'))?'Credit':'Debit'; }}],
+    amount:function(el){ return String(Number(el.getAttribute('data-v2'))||Number(el.getAttribute('data-v3'))); },
+    onApply:function(shown, active){ filteredFoot(holder.querySelector('table'), shown, active, [2,3]); } });
 }
 async function renderPnL(){
   document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">Profit &amp; loss</h1>' +
@@ -1243,12 +1411,13 @@ async function renderPnL(){
 async function loadPnL(){
   const from=dv('pl-from'), to=dv('pl-to');
   const p = await apiCall('getProfitAndLoss',[from,to]);
-  const inc = p.income.map(function(r){ return '<tr><td>'+escHtml(r.ledger)+'</td>'+amtCell(r.amount)+'</tr>'; }).join('');
-  const exp = p.expense.map(function(r){ return '<tr><td>'+escHtml(r.ledger)+'</td>'+amtCell(r.amount)+'</tr>'; }).join('');
+  const inc = p.income.map(sideRow).join('');
+  const exp = p.expense.map(sideRow).join('');
   document.getElementById('pl-holder').innerHTML = '<div class="grid-2">' +
     '<div><h2 style="font-family:var(--serif);font-size:15px;">Income</h2><table class="data"><tbody>'+inc+'</tbody><tfoot><tr><td>Total income</td>'+amtCell(p.totalIncome)+'</tr></tfoot></table></div>' +
     '<div><h2 style="font-family:var(--serif);font-size:15px;">Expense</h2><table class="data"><tbody>'+exp+'</tbody><tfoot><tr><td>Total expense</td>'+amtCell(p.totalExpense)+'</tr></tfoot></table></div>' +
     '</div><div class="rule"></div><div class="kpi '+(p.netProfit>=0?'good':'warn')+'" style="max-width:280px;"><div class="label">'+(p.netProfit>=0?'Net profit':'Net loss')+'</div><div class="value">₹'+fmt2(Math.abs(p.netProfit))+'</div></div>';
+  filterTwoSided('pnl', 'pl-holder', 'Net profit / loss covers all ledgers, not just the filtered ones.');
 }
 async function renderBalanceSheet(){
   document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">Balance sheet</h1>' +
@@ -1260,22 +1429,31 @@ async function renderBalanceSheet(){
 async function loadBalanceSheet(){
   const date=dv('bs-date');
   const bs = await apiCall('getBalanceSheet',[date]);
-  const liab = bs.liabilities.map(function(r){ return '<tr><td>'+escHtml(r.ledger)+'</td>'+amtCell(r.amount)+'</tr>'; }).join('');
-  const ass = bs.assets.map(function(r){ return '<tr><td>'+escHtml(r.ledger)+'</td>'+amtCell(r.amount)+'</tr>'; }).join('');
+  const liab = bs.liabilities.map(sideRow).join('');
+  const ass = bs.assets.map(sideRow).join('');
   document.getElementById('bs-holder').innerHTML = '<div class="grid-2">' +
     '<div><h2 style="font-family:var(--serif);font-size:15px;">Liabilities</h2><table class="data"><tbody>'+liab+'</tbody><tfoot><tr><td>Total</td>'+amtCell(bs.totalLiabilities)+'</tr></tfoot></table></div>' +
     '<div><h2 style="font-family:var(--serif);font-size:15px;">Assets</h2><table class="data"><tbody>'+ass+'</tbody><tfoot><tr><td>Total</td>'+amtCell(bs.totalAssets)+'</tr></tfoot></table></div>' +
     '</div>';
+  filterTwoSided('balsheet', 'bs-holder', 'Filtered totals cover only the rows shown, so the two sides need not match.');
 }
 async function renderStockSummary(){
-  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">Stock summary</h1><div class="panel" id="ss-holder"></div>';
-  const rows = await apiCall('getStockSummary',[todayStr()]);
+  document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">Stock summary</h1>' +
+    '<div class="toolbar"><div class="field"><label>As on</label>'+dateField('ss-date',todayStr())+'</div>' +
+    '<button class="btn brass" onclick="loadStockSummary()">Generate</button><button class="btn secondary" onclick="window.print()">Print</button></div>' +
+    '<div class="panel" id="ss-holder"></div>';
+  loadStockSummary();
+}
+async function loadStockSummary(){
+  const rows = await apiCall('getStockSummary',[dv('ss-date')]);
   const body = rows.length ? rows.map(function(r){
-    return '<tr><td>'+escHtml(r.item)+(r.belowReorder?' <span class="badge red">low</span>':'')+'</td><td>'+escHtml(r.unit)+'</td>' +
+    return '<tr class="f-row" data-group="'+escAttr(r.group||'')+'" data-stock="'+(r.belowReorder?'Low stock':'OK')+'"><td>'+escHtml(r.item)+(r.belowReorder?' <span class="badge red">low</span>':'')+'</td><td>'+escHtml(r.unit)+'</td>' +
       '<td class="num mono">'+fmtQty(r.openingQty)+'</td><td class="num mono">'+fmtQty(r.inQty)+'</td><td class="num mono">'+fmtQty(r.outQty)+'</td>' +
       '<td class="num mono">'+fmtQty(r.closingQty)+'</td><td class="num">'+fmt2(r.avgRate)+'</td><td class="num">'+fmt2(r.closingValue)+'</td></tr>';
   }).join('') : '<tr><td colspan="8"><div class="empty-state">No stock items yet — they appear automatically once you list items in a Money In/Out entry.</div></td></tr>';
   document.getElementById('ss-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Item</th><th>Unit</th><th class="num">Opening</th><th class="num">In</th><th class="num">Out</th><th class="num">Closing</th><th class="num">Avg rate</th><th class="num">Value</th></tr></thead><tbody>'+body+'</tbody></table></div>';
+  setupFilters('stock', { root:document.getElementById('ss-holder'), items:'tbody tr.f-row', amount:byCell(7), amountLabel:'value',
+    selects:[{label:'Stock group', get:byData('group')}, {label:'Unit', get:byCell(1)}, {label:'Stock level', get:byData('stock')}] });
 }
 function renderStockItemLedgerPicker(){
   const opts = APP.stockItems.map(function(i){ return '<option value="'+escAttr(i.Name)+'">'+escHtml(i.Name)+'</option>'; }).join('');
@@ -1283,7 +1461,7 @@ function renderStockItemLedgerPicker(){
     '<div class="toolbar"><div class="field"><label>Item</label><select id="sil-item">'+(opts||'<option value="">—</option>')+'</select></div>' +
     '<div class="field"><label>From</label>'+dateField('sil-from',fyStartStr())+'</div>' +
     '<div class="field"><label>To</label>'+dateField('sil-to',todayStr())+'</div>' +
-    '<button class="btn brass" onclick="loadStockItemLedger()">Generate</button></div>' +
+    '<button class="btn brass" onclick="loadStockItemLedger()">Generate</button><button class="btn secondary" onclick="window.print()">Print</button></div>' +
     '<div class="panel" id="sil-holder"></div>';
   if(opts) loadStockItemLedger(); else document.getElementById('sil-holder').innerHTML='<div class="empty-state">No stock items yet.</div>';
 }
@@ -1291,8 +1469,11 @@ async function loadStockItemLedger(){
   const item=document.getElementById('sil-item').value, from=dv('sil-from'), to=dv('sil-to');
   const data = await apiCall('getStockItemLedger',[item,from,to]);
   let body = '<tr><td>'+fmtD(from)+'</td><td colspan="3"><em>Opening</em></td><td class="num mono">'+fmtQty(data.opening)+'</td></tr>';
-  data.entries.forEach(function(e){ body += '<tr><td>'+fmtD(e.date)+'</td><td>'+escHtml(e.voucherType)+'</td><td class="num mono">'+fmtQty(e.inQty)+'</td><td class="num mono">'+fmtQty(e.outQty)+'</td><td class="num mono">'+fmtQty(e.balance)+'</td></tr>'; });
+  data.entries.forEach(function(e){ body += '<tr class="f-row" data-move="'+(Number(e.inQty)?'In':'Out')+'"><td>'+fmtD(e.date)+'</td><td>'+escHtml(e.voucherType)+'</td><td class="num mono">'+fmtQty(e.inQty)+'</td><td class="num mono">'+fmtQty(e.outQty)+'</td><td class="num mono">'+fmtQty(e.balance)+'</td></tr>'; });
   document.getElementById('sil-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Voucher</th><th class="num">In</th><th class="num">Out</th><th class="num">Balance</th></tr></thead><tbody>'+body+'</tbody></table></div>';
+  setupFilters('stockledger-'+item, { root:document.getElementById('sil-holder'), items:'tbody tr.f-row', amountLabel:'quantity',
+    amount:function(el){ return String(numOf(cellText(el,2))+numOf(cellText(el,3))); },
+    selects:[{label:'Voucher type', get:byCell(1)}, {label:'Movement', get:byData('move')}] });
 }
 async function renderGSTR1(){
   document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">GSTR-1 summary</h1>' +
@@ -1302,14 +1483,17 @@ async function renderGSTR1(){
 async function loadGSTR1(){
   const from=dv('g1-from'), to=dv('g1-to');
   const d = await apiCall('getGSTR1Summary',[from,to]);
-  const rateRows = d.rateWise.map(function(r){ return '<tr><td>'+r.rate+'%</td>'+amtCell(r.taxable)+amtCell(r.cgst)+amtCell(r.sgst)+amtCell(r.igst)+'</tr>'; }).join('');
+  const rateRows = d.rateWise.map(function(r){ return '<tr class="f-row" data-v1="'+(Number(r.taxable)||0)+'" data-v2="'+(Number(r.cgst)||0)+'" data-v3="'+(Number(r.sgst)||0)+'" data-v4="'+(Number(r.igst)||0)+'"><td>'+r.rate+'%</td>'+amtCell(r.taxable)+amtCell(r.cgst)+amtCell(r.sgst)+amtCell(r.igst)+'</tr>'; }).join('');
   document.getElementById('g1-holder').innerHTML =
     '<div class="kpi-row">' +
     '<div class="kpi"><div class="label">B2B sales ('+d.b2b.count+')</div><div class="value" style="font-size:17px;">₹'+fmt2(d.b2b.taxable)+'</div></div>' +
     '<div class="kpi"><div class="label">B2C sales ('+d.b2c.count+')</div><div class="value" style="font-size:17px;">₹'+fmt2(d.b2c.taxable)+'</div></div>' +
     '<div class="kpi good"><div class="label">Total output tax</div><div class="value" style="font-size:17px;">₹'+fmt2(d.b2b.cgst+d.b2b.sgst+d.b2b.igst+d.b2c.cgst+d.b2c.sgst+d.b2c.igst)+'</div></div>' +
-    '</div><div class="panel"><h2 style="font-family:var(--serif);font-size:15px;margin-top:0;">Rate-wise breakup</h2>' +
-    '<table class="data"><thead><tr><th>GST rate</th><th class="num">Taxable</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">IGST</th></tr></thead><tbody>'+(rateRows||'<tr><td colspan="5"><div class="empty-state">No GST sales in this period.</div></td></tr>')+'</tbody></table></div>';
+    '</div><div class="panel" id="g1-rates"><h2 style="font-family:var(--serif);font-size:15px;margin-top:0;">Rate-wise breakup</h2>' +
+    '<table class="data"><thead><tr><th>GST rate</th><th class="num">Taxable</th><th class="num">CGST</th><th class="num">SGST</th><th class="num">IGST</th></tr></thead><tbody>'+(rateRows||'<tr><td colspan="5"><div class="empty-state">No GST sales in this period.</div></td></tr>')+'</tbody><tfoot><tr><td>Total</td>'+['taxable','cgst','sgst','igst'].map(function(f){ return amtCell(d.rateWise.reduce(function(t,r){ return t+(Number(r[f])||0); },0)); }).join('')+'</tr></tfoot></table></div>';
+  const box = document.getElementById('g1-rates');
+  setupFilters('gstr1', { root:box, items:'tbody tr.f-row', selects:[{label:'GST rate', get:byCell(0)}], amount:byCell(1), amountLabel:'taxable',
+    onApply:function(shown, active){ filteredFoot(box.querySelector('table'), shown, active, [1,2,3,4]); } });
 }
 async function renderGSTR3B(){
   document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">GSTR-3B summary</h1>' +
@@ -1330,6 +1514,20 @@ async function loadGSTR3B(){
     '<div class="kpi-row"><div class="kpi warn"><div class="label">Net GST payable</div><div class="value">₹'+fmt2(d.netPayable)+'</div></div>' +
     '<div class="kpi good"><div class="label">ITC carried forward</div><div class="value">₹'+fmt2(d.itcCarryForward)+'</div></div></div>' +
     '<p style="font-size:12px;color:var(--ink-soft);">Figures come from what you have entered here — verify against your records before filing.</p>';
+  const g3 = document.getElementById('g3-holder');
+  g3.querySelectorAll('tbody tr').forEach(function(tr){
+    const name = cellText(tr,0);
+    tr.className = 'f-row';
+    tr.setAttribute('data-side', tr.closest('table')===g3.querySelector('table') ? 'Outward' : 'Inward');
+    tr.setAttribute('data-head', name==='Taxable value' ? name : name.split(' ').pop());
+  });
+  setupFilters('gstr3b', { root:g3, items:'tbody tr.f-row', amount:byCell(1),
+    selects:[{label:'Side', get:byData('side')}, {label:'Tax head', get:byData('head')}] });
+}
+function filterTax(key, holderId, selects, col){
+  const holder = document.getElementById(holderId);
+  setupFilters(key, { root:holder, items:'tbody tr.f-row', selects:selects, amount:byCell(col),
+    onApply:function(shown, active){ filteredFoot(holder.querySelector('table'), shown, active, [col]); } });
 }
 async function renderTDSReport(){
   document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">TDS report</h1>' +
@@ -1339,8 +1537,9 @@ async function renderTDSReport(){
 async function loadTDSReport(){
   const from=dv('td-from'), to=dv('td-to');
   const d = await apiCall('getTDSReport',[from,to]);
-  const body = d.rows.length ? d.rows.map(function(r){ return '<tr><td>'+fmtD(r.date)+'</td><td class="mono">'+escHtml(r.voucherNumber)+'</td><td>'+escHtml(r.party||'—')+'</td><td>'+escHtml(r.category||'')+'</td><td>'+escHtml(r.section||'')+'</td>'+amtCell(r.amount)+'</tr>'; }).join('') : '<tr><td colspan="6"><div class="empty-state">No TDS deducted in this period.</div></td></tr>';
+  const body = d.rows.length ? d.rows.map(function(r){ return '<tr class="f-row" data-v5="'+(Number(r.amount)||0)+'"><td>'+fmtD(r.date)+'</td><td class="mono">'+escHtml(r.voucherNumber)+'</td><td>'+escHtml(r.party||'—')+'</td><td>'+escHtml(r.category||'')+'</td><td>'+escHtml(r.section||'')+'</td>'+amtCell(r.amount)+'</tr>'; }).join('') : '<tr><td colspan="6"><div class="empty-state">No TDS deducted in this period.</div></td></tr>';
   document.getElementById('td-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Voucher</th><th>Party</th><th>Category</th><th>Section</th><th class="num">TDS</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="5">Total</td>'+amtCell(d.total)+'</tr></tfoot></table></div>';
+  filterTax('tds', 'td-holder', [{label:'Party', get:byCell(2)}, {label:'Category', get:byCell(3)}, {label:'Section', get:byCell(4)}], 5);
 }
 async function renderTCSReport(){
   document.getElementById('main').innerHTML = '<span class="back-link" onclick="backToReports()">← Reports</span><h1 class="page-title">TCS report</h1>' +
@@ -1350,8 +1549,9 @@ async function renderTCSReport(){
 async function loadTCSReport(){
   const from=dv('tc-from'), to=dv('tc-to');
   const d = await apiCall('getTCSReport',[from,to]);
-  const body = d.rows.length ? d.rows.map(function(r){ return '<tr><td>'+fmtD(r.date)+'</td><td class="mono">'+escHtml(r.voucherNumber)+'</td><td>'+escHtml(r.party||'—')+'</td><td>'+escHtml(r.section||'')+'</td>'+amtCell(r.amount)+'</tr>'; }).join('') : '<tr><td colspan="5"><div class="empty-state">No TCS collected in this period.</div></td></tr>';
+  const body = d.rows.length ? d.rows.map(function(r){ return '<tr class="f-row" data-v4="'+(Number(r.amount)||0)+'"><td>'+fmtD(r.date)+'</td><td class="mono">'+escHtml(r.voucherNumber)+'</td><td>'+escHtml(r.party||'—')+'</td><td>'+escHtml(r.section||'')+'</td>'+amtCell(r.amount)+'</tr>'; }).join('') : '<tr><td colspan="5"><div class="empty-state">No TCS collected in this period.</div></td></tr>';
   document.getElementById('tc-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Voucher</th><th>Party</th><th>Section</th><th class="num">TCS</th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="4">Total</td>'+amtCell(d.total)+'</tr></tfoot></table></div>';
+  filterTax('tcs', 'tc-holder', [{label:'Party', get:byCell(2)}, {label:'Section', get:byCell(3)}], 4);
 }
 
 /* ============================================================
@@ -1370,14 +1570,18 @@ async function loadComplianceTab(status){
   const rows = await apiCall('getComplianceLog',[null,null,status]);
   const holder = document.getElementById('compliance-holder');
   if(!rows.length){ holder.innerHTML = '<div class="empty-state">Nothing here.</div>'; return; }
+  const byId = {}; rows.forEach(function(r){ byId[r.ID] = r; });
   holder.innerHTML = rows.map(function(r){
     const sevClass = r.Severity==='high'?'red':(r.Severity==='medium'?'amber':'neutral');
-    return '<div class="alert-item '+r.Severity+'">' +
+    return '<div class="alert-item '+r.Severity+'" data-id="'+escAttr(r.ID)+'">' +
       '<div style="display:flex;justify-content:space-between;gap:10px;"><span class="badge '+sevClass+'">'+r.Severity+'</span><span style="font-size:11.5px;color:var(--ink-soft);">'+fmtD(r.Date)+' · '+escHtml(r.VoucherNumber)+'</span></div>' +
       '<div style="margin:6px 0;">'+escHtml(r.Message)+'</div>' +
       '<div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:11.5px;color:var(--ink-soft);">Status: '+r.Status+'</span>' +
       (r.Status==='Open' ? '<button class="btn secondary small" onclick="markComplianceReviewed(\''+r.ID+'\')">Mark reviewed</button>' : '') + '</div></div>';
   }).join('');
+  const field = function(name){ return function(el){ return String(byId[el.getAttribute('data-id')][name]||''); }; };
+  setupFilters('compliance', { root:holder, items:'.alert-item', date:function(el){ return field('Date')(el).substring(0,10); }, amount:field('Amount'),
+    selects:[{label:'Severity', get:field('Severity')}, {label:'Rule', get:field('RuleCode')}, {label:'Category', get:field('Category')}, {label:'Who', get:field('Party')}] });
 }
 async function markComplianceReviewed(id){
   await apiCall('updateComplianceStatus',[id,'Reviewed','']);
@@ -1402,6 +1606,7 @@ function renderSettingsMenu(){
     settingsCard('tdsSections','TDS sections','Rates & thresholds') +
     settingsCard('tcsSections','TCS sections','Rates & thresholds') +
     '</div>';
+  filterMenu('menu-settings');
 }
 function settingsCard(key,label,desc){ return '<div class="report-card" onclick="navigate(\'settings:'+key+'\')"><div class="rt">'+label+'</div><div class="rd">'+desc+'</div></div>'; }
 function renderSettingsSection(key){
@@ -1542,7 +1747,7 @@ function renderMasterList(key){
   if(!rows.length){ body = '<tr><td colspan="'+(schema.columns.length+1)+'"><div class="empty-state">No records yet.</div></td></tr>'; }
   else{
     rows.forEach(function(r, idx){
-      body += '<tr><td>'+schema.columns.map(function(c){ return fmtCell(r[c[0]]); }).join('</td><td>')+'</td>' +
+      body += '<tr class="f-row"><td>'+schema.columns.map(function(c){ return fmtCell(r[c[0]]); }).join('</td><td>')+'</td>' +
         '<td style="text-align:right;white-space:nowrap;"><button class="icon-btn" onclick="openMasterForm(\''+key+'\','+idx+')">Edit</button> ' +
         '<button class="icon-btn" onclick="removeMaster(\''+key+'\','+idx+')">Delete</button></td></tr>';
     });
@@ -1553,6 +1758,15 @@ function renderMasterList(key){
     '<button class="btn brass" onclick="openMasterForm(\''+key+'\')">+ New '+schema.title.toLowerCase()+'</button></div>' +
     '<div class="table-wrap"><table class="data"><thead><tr>'+schema.columns.map(function(c){ return '<th>'+c[1]+'</th>'; }).join('')+'<th></th></tr></thead>' +
     '<tbody>'+body+'</tbody></table></div></div>';
+  if(rows.length){
+    const wanted = { group:['Parent','Nature'], ledger:['Group','OpeningType'], stockItem:['StockGroup','Unit','GSTRate'], stockGroup:['Parent'], tdsSection:['Rate'], tcsSection:['Rate'] }[key] || [];
+    const wrap = document.querySelector('#main .table-wrap');
+    const box = document.createElement('div'); wrap.parentNode.insertBefore(box, wrap); box.appendChild(wrap);
+    setupFilters('master-'+key, { root:box, items:'tbody tr.f-row', selects:wanted.map(function(name){
+      const i = schema.columns.findIndex(function(c){ return c[0]===name; });
+      return { label:schema.columns[i][1], get:byCell(i) };
+    }) });
+  }
 }
 function openMasterForm(key, idx){
   const schema = MASTER_SCHEMAS[key];
