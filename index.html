@@ -218,6 +218,14 @@
   .filter-bar label{ display:flex; flex-direction:column; gap:3px; font-size:11px; color:var(--ink-soft); flex:1 1 120px; max-width:200px; }
   .filter-bar label.f-search{ flex:2 1 180px; max-width:300px; }
   .filter-bar input[type=text],.filter-bar input[type=number],.filter-bar select{ width:100%; height:34px; padding:6px 8px; font-size:13px; border:1px solid var(--rule-strong); border-radius:var(--radius); background:#fff; color:var(--ink); font-family:var(--sans); }
+  .mf{ position:relative; display:flex; flex-direction:column; gap:3px; font-size:11px; color:var(--ink-soft); flex:1 1 120px; max-width:200px; min-width:0; }
+  .mf-btn{ height:34px; padding:6px 8px; font-size:13px; text-align:left; border:1px solid var(--rule-strong); border-radius:var(--radius); background:#fff; color:var(--ink); cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mf.on .mf-btn{ border-color:var(--brass); background:#FBF3E0; font-weight:600; }
+  .mf-pop{ display:none; position:absolute; top:100%; left:0; z-index:60; width:230px; max-width:80vw; background:#fff; border:1px solid var(--rule-strong); border-radius:var(--radius); box-shadow:0 8px 24px rgba(0,0,0,.18); padding:8px; }
+  .mf.open .mf-pop{ display:block; }
+  .mf-tools{ display:flex; gap:6px; margin:6px 0; }
+  .mf-list{ max-height:220px; overflow-y:auto; }
+  .filter-bar .mf-list label{ display:flex; flex-direction:row; align-items:center; gap:8px; max-width:none; flex:none; padding:5px 2px; font-size:13px; color:var(--ink); cursor:pointer; }
   .filter-count{ font-size:11.5px; color:var(--ink-soft); align-self:center; }
   .filter-note{ display:none; font-size:12px; margin-bottom:8px; }
   .filter-none{ display:none; }
@@ -495,8 +503,68 @@ const FILTERS = {};   // remembered per screen until the page is reloaded
 const FILTER_CFG = {};
 function cellText(el, i){ const c = el.cells && el.cells[i]; return c ? c.textContent.trim() : ''; }
 function numOf(t){ return Math.abs(Number(String(t).replace(/[^0-9.\-]/g,'')) || 0); }
-function byCell(i){ return function(el){ return cellText(el, i); }; }
+function byCell(i){ const f = function(el){ return cellText(el, i); }; f.col = i; return f; }
 function byData(n){ return function(el){ return el.getAttribute('data-'+n) || ''; }; }
+
+/* One multi-select per table column, followed by any extra filters that are not already a column */
+function columnSelects(cfg){
+  const configured = cfg.selects || [];
+  const first = cfg.els[0];
+  const table = first && first.cells ? first.closest('table') : null;
+  if(!table || !table.tHead) return configured;
+  const columns = [];
+  Array.from(table.tHead.rows[0].cells).forEach(function(th, i){
+    const label = th.textContent.trim();
+    if(label) columns.push({ label:label, get:byCell(i) });
+  });
+  return columns.concat(configured.filter(function(s){ return s.get.col===undefined; }));
+}
+function sortValues(a, b){
+  const key = function(v){ return dmyToIso(v) || v.replace(/,/g,''); };
+  return key(a).localeCompare(key(b), undefined, {numeric:true});
+}
+function valueOf(s, el){ return s.get(el) || '(blank)'; }
+function mfHtml(key, s, i, els, picked){
+  const values = Array.from(new Set(els.map(function(el){ return valueOf(s, el); }))).sort(sortValues);
+  return '<div class="mf" data-i="'+i+'"><span>'+escHtml(s.label)+'</span>' +
+    '<button type="button" class="mf-btn" aria-expanded="false" onclick="toggleMf(this)">All</button>' +
+    '<div class="mf-pop"><input type="text" placeholder="Find a value…" oninput="findMf(this)">' +
+    '<div class="mf-tools"><button type="button" class="icon-btn" onclick="'+escAttr('tickMf(this,true,'+jsStr(key)+')')+'">Select all</button>' +
+    '<button type="button" class="icon-btn" onclick="'+escAttr('tickMf(this,false,'+jsStr(key)+')')+'">Clear</button></div>' +
+    '<div class="mf-list">' + values.map(function(v){
+      return '<label><input type="checkbox" value="'+escAttr(v)+'"'+(picked.indexOf(v)!==-1?' checked':'')+' onchange="'+escAttr('pickMf(this,'+jsStr(key)+')')+'"><span>'+escHtml(v)+'</span></label>';
+    }).join('') + '</div></div></div>';
+}
+function closeMf(except){
+  document.querySelectorAll('.mf.open').forEach(function(m){ if(m!==except){ m.classList.remove('open'); m.querySelector('.mf-btn').setAttribute('aria-expanded','false'); } });
+}
+function toggleMf(btn){
+  const mf = btn.parentNode; closeMf(mf);
+  const open = mf.classList.toggle('open'); btn.setAttribute('aria-expanded', open);
+  if(open){
+    const pop = mf.querySelector('.mf-pop'); pop.style.left = '0';
+    const over = pop.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
+    if(over > 0) pop.style.left = (-over)+'px';
+  }
+}
+function findMf(input){
+  const q = input.value.trim().toLowerCase();
+  input.parentNode.querySelectorAll('.mf-list label').forEach(function(l){ l.style.display = l.textContent.toLowerCase().indexOf(q)!==-1 ? '' : 'none'; });
+}
+function readMf(mf, key){
+  const label = FILTER_CFG[key].selects[Number(mf.getAttribute('data-i'))].label;
+  FILTERS[key].sel[label] = Array.from(mf.querySelectorAll('.mf-list input:checked')).map(function(c){ return c.value; });
+  applyFilters(key);
+}
+function pickMf(box, key){ readMf(box.closest('.mf'), key); }
+/* "Select all" ticks only the values currently listed, so it works together with "Find a value" */
+function tickMf(btn, on, key){
+  const mf = btn.closest('.mf');
+  mf.querySelectorAll('.mf-list label').forEach(function(l){ if(!on || l.style.display!=='none') l.querySelector('input').checked = on; });
+  readMf(mf, key);
+}
+document.addEventListener('click', function(e){ closeMf(e.target.closest('.mf')); });
+document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeMf(); });
 
 /* cfg: root, items (CSS selector inside root), selects [{label,get}], amount (get), amountLabel, date (get, returns iso), limit, onApply(shown, active) */
 function setupFilters(key, cfg){
@@ -507,11 +575,11 @@ function setupFilters(key, cfg){
   const k = jsStr(key);
   const on = function(field){ return escAttr('setFilter('+k+','+jsStr(field)+',this.value)'); };
   let h = '<label class="f-search">Search<input type="text" data-f="q" placeholder="Type to filter…" value="'+escAttr(st.q)+'" oninput="'+on('q')+'"></label>';
-  (cfg.selects||[]).forEach(function(s, i){
-    const values = Array.from(new Set(cfg.els.map(s.get).filter(function(v){ return v!==''; }))).sort(function(a,b){ return a.localeCompare(b, undefined, {numeric:true}); });
-    if(values.indexOf(st.sel[i])===-1) delete st.sel[i];
-    h += '<label>'+s.label+'<select data-f="s'+i+'" onchange="'+on('s'+i)+'"><option value="">All</option>' +
-      values.map(function(v){ return '<option value="'+escAttr(v)+'"'+(st.sel[i]===v?' selected':'')+'>'+escHtml(v)+'</option>'; }).join('') + '</select></label>';
+  cfg.selects = columnSelects(cfg);
+  cfg.selects.forEach(function(s, i){
+    const present = new Set(cfg.els.map(function(el){ return valueOf(s, el); }));
+    st.sel[s.label] = (st.sel[s.label]||[]).filter(function(v){ return present.has(v); });
+    h += mfHtml(key, s, i, cfg.els, st.sel[s.label]);
   });
   if(cfg.date){
     ['from','to'].forEach(function(d){
@@ -533,13 +601,14 @@ function setupFilters(key, cfg){
 }
 function setFilter(key, field, value){
   const st = FILTERS[key];
-  if(field.charAt(0)==='s') st.sel[field.substring(1)] = value; else st[field] = value;
+  st[field] = value;
   applyFilters(key);
 }
 function clearFilters(key){
   const cfg = FILTER_CFG[key];
   FILTERS[key] = { q:'', sel:{}, min:'', max:'', from:'', to:'' };
-  cfg.bar.querySelectorAll('input,select').forEach(function(el){ el.value=''; if(el.classList.contains('date-text')) el.dataset.iso=''; });
+  cfg.bar.querySelectorAll('input,select').forEach(function(el){ if(el.type==='checkbox') el.checked=false; else el.value=''; if(el.classList.contains('date-text')) el.dataset.iso=''; });
+  cfg.bar.querySelectorAll('.mf-list label').forEach(function(l){ l.style.display=''; });
   applyFilters(key);
 }
 function applyFilters(key){
@@ -548,7 +617,13 @@ function applyFilters(key){
   const selects = cfg.selects || [];
   const used = [];
   if(q) used.push('search "'+st.q.trim()+'"');
-  selects.forEach(function(s, i){ if(st.sel[i]) used.push(s.label+': '+st.sel[i]); });
+  selects.forEach(function(s, i){
+    const picked = st.sel[s.label] || [];
+    if(picked.length) used.push(s.label+': '+picked.join(', '));
+    const mf = cfg.bar.querySelector('.mf[data-i="'+i+'"]');
+    mf.classList.toggle('on', picked.length>0);
+    mf.querySelector('.mf-btn').textContent = (!picked.length ? 'All' : picked.length===1 ? picked[0] : picked.length+' selected') + ' ▾';
+  });
   if(cfg.date && st.from) used.push('from '+isoToDmy(st.from));
   if(cfg.date && st.to) used.push('to '+isoToDmy(st.to));
   if(cfg.amount && st.min!=='') used.push('min '+st.min);
@@ -557,7 +632,7 @@ function applyFilters(key){
   cfg.els.forEach(function(el){
     const text = el.cells ? Array.from(el.cells).filter(function(c){ return !c.querySelector('button'); }).map(function(c){ return c.textContent; }).join(' ') : el.textContent;
     let ok = !q || text.toLowerCase().indexOf(q)!==-1;
-    selects.forEach(function(s, i){ if(ok && st.sel[i] && s.get(el)!==st.sel[i]) ok = false; });
+    selects.forEach(function(s){ const picked = st.sel[s.label]; if(ok && picked && picked.length && picked.indexOf(valueOf(s, el))===-1) ok = false; });
     if(ok && cfg.date){ const d = cfg.date(el); if((st.from && d < st.from) || (st.to && d > st.to)) ok = false; }
     if(ok && cfg.amount){ const n = numOf(cfg.amount(el)); if((st.min!=='' && n < Number(st.min)) || (st.max!=='' && n > Number(st.max))) ok = false; }
     if(ok) matched++;
@@ -1334,7 +1409,7 @@ async function loadDayBook(){
   document.getElementById('db-holder').innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Date</th><th>Type</th><th>No.</th><th>Category</th><th>Who</th><th class="num">Amount</th><th></th></tr></thead><tbody>'+body+'</tbody><tfoot><tr><td colspan="5">Total</td>'+amtCell(rows.reduce(function(t,r){ return t+(Number(r.TotalAmount)||0); },0))+'<td></td></tr></tfoot></table></div>';
   const holder = document.getElementById('db-holder');
   setupFilters('daybook', { root:holder, items:'tbody tr.f-row', amount:byCell(5),
-    selects:[{label:'Type', get:byCell(1)}, {label:'Category', get:byCell(3)}, {label:'Who', get:function(el){ const v=cellText(el,4); return v==='—'?'':v; }}, {label:'Account', get:byData('acct')}],
+    selects:[{label:'Type', get:byCell(1)}, {label:'Category', get:byCell(3)}, {label:'Who', get:byCell(4)}, {label:'Account', get:byData('acct')}],
     onApply:function(shown, active){ filteredFoot(holder.querySelector('table'), shown, active, [5]); } });
 }
 function openDayBookTxn(idx){ window._returnToReport = true; viewVoucherByIndex(idx); }
